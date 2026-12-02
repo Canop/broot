@@ -1,7 +1,6 @@
 use {
     super::*,
     memchr::memmem,
-    memmap2::Mmap,
     std::{
         fmt,
         io,
@@ -51,48 +50,24 @@ impl Needle {
         unsafe { std::str::from_utf8_unchecked(self.finder.needle()) }
     }
 
-    /// search the mem map to find the first occurrence of the needle.
+    /// determine whether the file contains the needle
     ///
     /// Known limit: if the file has an encoding where the needle would
     /// be represented in a way different than UTF-8, the needle won't
     /// be found (I noticed the problem with other grepping tools, too,
     /// which is understandable as detecting the encoding and translating
     /// the needle would multiply the search time).
-    fn search_mmap(
-        &self,
-        hay: &Mmap,
-    ) -> ContentSearchResult {
-        if hay.len() < self.finder.needle().len() {
-            return ContentSearchResult::NotFound;
-        }
-
-        // we tell the system how we intent to use the mmap
-        // to increase the likehod the memory is available
-        // for our loop
-        #[cfg(not(any(target_family = "windows", target_os = "android")))]
-        unsafe {
-            libc::posix_madvise(
-                hay.as_ptr() as *mut std::ffi::c_void,
-                hay.len(),
-                libc::POSIX_MADV_SEQUENTIAL,
-            );
-            // TODO the Windows equivalent might be PrefetchVirtualMemory
-        }
-
-        self.finder.find(hay).map_or(ContentSearchResult::NotFound, |pos| {
-            ContentSearchResult::Found { pos }
-        })
-    }
-
-    /// determine whether the file contains the needle
     pub fn search<P: AsRef<Path>>(
         &self,
         hay_path: P,
     ) -> io::Result<ContentSearchResult> {
-        super::get_mmap_if_suitable(hay_path, self.max_file_size).map(|om| {
-            om.map_or(ContentSearchResult::NotSuitable, |hay| {
-                self.search_mmap(&hay)
-            })
+        let res = super::with_hay_if_suitable(hay_path, self.max_file_size, |hay| {
+            self.finder.find(hay)
+        })?;
+        Ok(match res {
+            None => ContentSearchResult::NotSuitable,
+            Some(None) => ContentSearchResult::NotFound,
+            Some(Some(pos)) => ContentSearchResult::Found { pos },
         })
     }
 
@@ -102,15 +77,14 @@ impl Needle {
         hay_path: P,
         desired_len: usize,
     ) -> Option<ContentMatch> {
-        let Ok(hay) = get_mmap(hay_path) else {
-            return None;
-        };
-        match self.search_mmap(&hay) {
-            ContentSearchResult::Found { pos } => {
-                Some(ContentMatch::build(&hay, pos, self.as_str(), desired_len))
-            }
-            _ => None,
-        }
+        super::with_hay_if_suitable(hay_path, self.max_file_size, |hay| {
+            self.finder
+                .find(hay)
+                .map(|pos| ContentMatch::build(hay, pos, self.as_str(), desired_len))
+        })
+        .ok()
+        .flatten()
+        .flatten()
     }
 }
 
@@ -136,6 +110,46 @@ mod content_search_tests {
         let needle = Needle::new("ab", 1_000_000);
         let res = needle.search(tmp.path())?;
         assert!(!res.is_found());
+        Ok(())
+    }
+
+    /// Content of a previously searched file must not be found in a shorter one
+    #[test]
+    fn test_no_match_in_previous_file_content() -> Result<(), io::Error> {
+        use std::io::Write;
+        let mut long = tempfile::NamedTempFile::new()?;
+        long.write_all(b"some text with a needle in it")?;
+        long.flush()?;
+        let mut short = tempfile::NamedTempFile::new()?;
+        short.write_all(b"some text")?;
+        short.flush()?;
+        let needle = Needle::new("needle", 1_000_000);
+        assert!(needle.search(long.path())?.is_found());
+        assert!(!needle.search(short.path())?.is_found());
+        assert!(needle.get_match(short.path(), 20).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn test_too_big_or_binary_is_not_suitable() -> Result<(), io::Error> {
+        use std::io::Write;
+        let mut big = tempfile::NamedTempFile::new()?;
+        big.write_all(b"a needle in a file too big")?;
+        big.flush()?;
+        let needle = Needle::new("needle", 10);
+        assert!(matches!(
+            needle.search(big.path())?,
+            ContentSearchResult::NotSuitable
+        ));
+        let mut gz = tempfile::NamedTempFile::new()?;
+        gz.write_all(&[0x1F, 0x8B, 0x08, 0x00])?;
+        gz.write_all(b"needle")?;
+        gz.flush()?;
+        let needle = Needle::new("needle", 1_000_000);
+        assert!(matches!(
+            needle.search(gz.path())?,
+            ContentSearchResult::NotSuitable
+        ));
         Ok(())
     }
 }
