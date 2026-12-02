@@ -332,6 +332,7 @@ dependencies = [
  "lfs-core",
  "libc",
  "lru",
+ "memchr",
  "memmap2",
  "notify",
  "once_cell",
