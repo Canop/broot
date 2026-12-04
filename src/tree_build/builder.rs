@@ -24,12 +24,14 @@ use {
         tree_build::TreeBuildError,
     },
     id_arena::Arena,
+    rayon::prelude::*,
     std::{
         collections::{
             BinaryHeap,
             VecDeque,
         },
         fs,
+        io,
         path::PathBuf,
         result::Result,
         time::{
@@ -61,6 +63,12 @@ impl OsStrWin for OsStr {
 /// everything, we search a little more in case we find better matches
 /// but not after the NOT_LONG duration.
 static NOT_LONG: Duration = Duration::from_millis(900);
+
+/// The children of a directory, as built by `read_children`
+struct ChildBLines {
+    lines: Vec<BLine>,
+    report: BuildReport,
+}
 
 /// The TreeBuilder builds a Tree according to options (including an optional search pattern)
 /// Instead of the final TreeLine, the builder uses an internal structure: BLine.
@@ -135,16 +143,17 @@ impl<'c> TreeBuilder<'c> {
 
     /// Return a bline if the dir_entry directly matches the options and there's no error
     fn make_bline(
-        &mut self,
+        &self,
         parent_id: BId,
         e: &fs::DirEntry,
         depth: u16,
+        report: &mut BuildReport,
     ) -> Option<BLine> {
         let name = e.file_name();
         if name.is_empty() {
             // this should not really happen as the only path with an empty name is the root
             // and we don't call this function for the tree root
-            self.report.error_count += 1;
+            report.error_count += 1;
             return None;
         }
         let path = e.path();
@@ -157,18 +166,15 @@ impl<'c> TreeBuilder<'c> {
             && name.as_bytes()[0] == b'.'
             && special_handling.show != Directive::Always
         {
-            self.report.hidden_count += 1;
+            report.hidden_count += 1;
             return None;
         }
         let name = name.to_string_lossy();
         let mut has_match = true;
         let mut score = 10000 - i32::from(depth); // we dope less deep entries
-        let file_type = match e.file_type() {
-            Ok(ft) => ft,
-            Err(_) => {
-                self.report.error_count += 1;
-                return None;
-            }
+        let Ok(file_type) = e.file_type() else {
+            report.error_count += 1;
+            return None;
         };
         let subpath = path
             .components()
@@ -216,6 +222,7 @@ impl<'c> TreeBuilder<'c> {
                 .accepts(parent_chain, &path, &name, file_type.is_dir())
             {
                 if special_handling.show != Directive::Always {
+                    report.gitignored_count += 1;
                     return None;
                 }
             }
@@ -237,24 +244,37 @@ impl<'c> TreeBuilder<'c> {
         })
     }
 
-    /// Fill the bline's children vec of blines.
+    /// Read the directory and build the blines of its children which
+    /// match the options, in no specific order
+    fn read_children(
+        &self,
+        bid: BId,
+    ) -> io::Result<ChildBLines> {
+        let entries = self.blines[bid].read_dir()?;
+        let child_depth = self.blines[bid].depth + 1;
+        let mut lines = Vec::new();
+        let mut report = BuildReport::default();
+        for e in entries.flatten() {
+            if let Some(line) = self.make_bline(bid, &e, child_depth, &mut report) {
+                lines.push(line);
+            }
+        }
+        Ok(ChildBLines { lines, report })
+    }
+
+    /// Store the children blines read by `read_children`.
     ///
     /// Return true when there are direct matches among children
-    fn load_children(
+    fn add_children(
         &mut self,
         bid: BId,
+        read: io::Result<ChildBLines>,
     ) -> bool {
         let mut has_child_match = false;
-        match self.blines[bid].read_dir() {
-            Ok(entries) => {
+        match read {
+            Ok(ChildBLines { lines, report }) => {
+                self.report += report;
                 let mut children: Vec<BId> = Vec::new();
-                let child_depth = self.blines[bid].depth + 1;
-                let mut lines = Vec::new();
-                for e in entries.flatten() {
-                    if let Some(line) = self.make_bline(bid, &e, child_depth) {
-                        lines.push(line);
-                    }
-                }
                 for mut bl in lines {
                     if self.options.respect_git_ignore {
                         let parent_chain = &self.blines[bid].git_ignore_chain;
@@ -279,7 +299,7 @@ impl<'c> TreeBuilder<'c> {
                 });
                 self.blines[bid].children = Some(children);
             }
-            Err(_err) => {
+            Err(_) => {
                 self.blines[bid].has_error = true;
                 self.blines[bid].children = Some(Vec::new());
             }
@@ -287,8 +307,8 @@ impl<'c> TreeBuilder<'c> {
         has_child_match
     }
 
-    /// return the next child.
-    /// load_children must have been called before on parent_id
+    /// Return the next child.
+    /// The children of parent_id must have been added before (see add_children)
     fn next_child(
         &mut self,
         parent_id: BId,
@@ -326,9 +346,11 @@ impl<'c> TreeBuilder<'c> {
         let mut nb_lines_ok = 1; // in out_blines
         let mut open_dirs: VecDeque<BId> = VecDeque::new();
         let mut next_level_dirs: Vec<BId> = Vec::new();
-        self.load_children(self.root_id);
+        self.add_children(self.root_id, self.read_children(self.root_id));
         open_dirs.push_back(self.root_id);
         let deep = self.deep && self.options.show_tree && !self.options.sort.prevent_deep_display();
+        // directories are read in parallel only when file contents must be read
+        let parallel = self.options.pattern.pattern.is_content_search();
         loop {
             if !total_search
                 && ((nb_lines_ok > optimal_size)
@@ -370,12 +392,19 @@ impl<'c> TreeBuilder<'c> {
                     // except there's nothing deeper
                     break;
                 }
-                for next_level_dir_id in &next_level_dirs {
-                    if dam.has_event() {
+                let read_dir =
+                    |&dir_id: &BId| (!dam.has_event()).then(|| self.read_children(dir_id));
+                let read: Vec<Option<io::Result<ChildBLines>>> = if parallel {
+                    next_level_dirs.par_iter().map(read_dir).collect()
+                } else {
+                    next_level_dirs.iter().map(read_dir).collect()
+                };
+                for (next_level_dir_id, read) in next_level_dirs.iter().zip(read) {
+                    let Some(read) = read else {
                         info!("task expired (core build - inner loop)");
                         return Err(TreeBuildError::Interrupted);
-                    }
-                    let has_child_match = self.load_children(*next_level_dir_id);
+                    };
+                    let has_child_match = self.add_children(*next_level_dir_id, read);
                     if has_child_match {
                         // we must ensure the ancestors are made Ok
                         let mut id = *next_level_dir_id;
@@ -510,7 +539,7 @@ impl<'c> TreeBuilder<'c> {
             if self.blines[*id].has_match {
                 // we need to count the children, so we load them
                 if self.blines[*id].can_enter() && self.blines[*id].children.is_none() {
-                    self.load_children(*id);
+                    self.add_children(*id, self.read_children(*id));
                 }
                 if let Ok(tree_line) = self.make_tree_line(*id) {
                     lines.push(tree_line);

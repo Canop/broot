@@ -29,9 +29,6 @@ use std::{
 
 pub const DEFAULT_MAX_FILE_SIZE: usize = 10 * 1024 * 1024;
 
-/// Capacity above which the hay buffer is shrunk after use
-const MAX_KEPT_HAY_CAPACITY: usize = 1024 * 1024;
-
 thread_local! {
     static HAY_BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
@@ -56,26 +53,15 @@ pub fn with_hay_if_suitable<P: AsRef<Path>, R>(
         return Ok(None);
     }
     HAY_BUFFER.with_borrow_mut(|buf| {
-        buf.resize(len as usize, 0);
-        let mut n = 0;
-        while n < buf.len() {
-            match file.read(&mut buf[n..]) {
-                Ok(0) => break,
-                Ok(k) => n += k,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
-            }
-        }
-        let hay = &buf[..n];
+        buf.clear();
+        buf.reserve(len as usize);
+        (&mut file).take(len).read_to_end(buf)?;
+        let hay = &buf[..];
         let res = if magic_numbers::is_known_binary(hay) {
             None
         } else {
             Some(f(hay))
         };
-        if buf.capacity() > MAX_KEPT_HAY_CAPACITY {
-            buf.clear();
-            buf.shrink_to(MAX_KEPT_HAY_CAPACITY);
-        }
         Ok(res)
     })
 }

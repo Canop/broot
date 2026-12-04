@@ -730,13 +730,18 @@ impl PanelState for BrowserState {
         width: usize,
     ) -> Status {
         let tree = self.displayed_tree();
-        if tree.is_empty() && tree.build_report.hidden_count > 0 {
+        if tree.is_empty() {
+            let report = &tree.build_report;
             let mut parts = Vec::new();
-            if let Some(md) = con.standard_status.all_files_hidden.clone() {
-                parts.push(md);
+            if report.hidden_count > 0 {
+                if let Some(md) = con.standard_status.all_files_hidden.clone() {
+                    parts.push(md);
+                }
             }
-            if let Some(md) = con.standard_status.all_files_ignored.clone() {
-                parts.push(md);
+            if report.gitignored_count > 0 {
+                if let Some(md) = con.standard_status.all_files_ignored.clone() {
+                    parts.push(md);
+                }
             }
             if !parts.is_empty() {
                 return Status::from_error(parts.join(". "));
