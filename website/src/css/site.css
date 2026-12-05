@@ -9,16 +9,16 @@
 	--toc-active-border: 3px solid #1b465f;
 	--nav-fg: #fff;
 	--code-fg: #111;
-	--code-bg: #ddd;
+	--code-bg: #e4eaee;
 	--hovered-menu-bg: #5d9abd;
-	--toc-bg: #1b465f33;
-	--hovered-toc-bg: #1b465f66;
+	--toc-bg: #1b465f1c;
+	--hovered-toc-bg: #1b465f38;
 	--toc-fg: #444;
 	--hovered-toc-fg: #000;
 	--prev-next-separator: none;
-	--prev-next-border: thin solid #bbb3;
-	--prev-next-bg: var(--toc-bg);
-	--hovered-prev-next-bg: var(--hovered-toc-item-bg);
+	--prev-next-border: 1px solid #1b465f40;
+	--prev-next-bg: #fff;
+	--hovered-prev-next-bg: var(--nav-bg);
 	--search-panel-wrapper-bg: #fffe;
 	--search-result-border: none;
 	--search-results-bg: #1b465f33;
@@ -283,7 +283,7 @@ body .nav-item:hover .nav-menu li.nav-item:hover a {
 }
 
 .external-nav-link, .search-opener {
-	opacity: .3;
+	opacity: .55;
 	transition: opacity .5s;
 }
 .external-nav-link:hover, .search-opener:hover {
@@ -361,7 +361,8 @@ nav.page-toc .toc-content {
 	background: var(--toc-bg);
 	padding-top: 10px;
 	padding-bottom: 10px;
-	border-radius: 5px;
+	border-radius: 8px;
+	font-size: 95%;
 	width: 100%;
 	display: flex;
 	flex-direction: column;
@@ -419,6 +420,21 @@ main img {
 	border-radius: 0;
 	margin: 10px auto 20px auto;
 }
+main p > img:not(.vache) {
+	margin: 20px auto 30px auto;
+	border-radius: 6px;
+	box-shadow: 0 6px 22px rgba(27, 70, 95, 0.28), 0 1px 4px rgba(27, 70, 95, 0.2);
+}
+main p:has(> img.vache) {
+	max-width: none !important;
+	margin: 10px 0 0 0;
+}
+main p:has(> img.vache) + p {
+	text-align: center;
+	font-size: 1.3em;
+	color: #1b465f;
+	margin-bottom: 25px;
+}
 
 main table {
 	margin: 20px 0 35px 0;
@@ -452,7 +468,7 @@ code {
     background: #fff;
     white-space: pre-wrap;
     word-wrap: break-word;
-	border-radius: 0;
+	border-radius: 3px;
 	color: var(--code-fg);
 	background: var(--code-bg);
     font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -484,8 +500,11 @@ main a:hover {
 	background: var(--accent);
 }
 
+h1, h2, h3 {
+	color: #1b465f;
+}
 h1 {
-	font-size: 22px;
+	font-size: 25px;
 	border-bottom: solid 1px;
 	padding-bottom: 9px;
 	margin: 30px 0 20px 0;
@@ -493,7 +512,7 @@ h1 {
 	border-image-slice: 1;
 }
 h2 {
-	font-size: 20px;
+	font-size: 21px;
 	border-bottom: solid 1px;
 	padding-bottom: 7px;
 	margin: 20px 0 10px 0;
@@ -661,13 +680,17 @@ footer {
 }
 .prev-next .nav-link.previous-page-link svg path,
 .prev-next .nav-link.next-page-link svg path {
-	fill: var(--text);
-	stroke: var(--text);
+	fill: #1b465f;
+	stroke: #1b465f;
 }
 .prev-next .nav-link.previous-page-link:hover svg path,
 .prev-next .nav-link.next-page-link:hover svg path {
-	fill: #000;
-	stroke: #000;
+	fill: #fff;
+	stroke: #fff;
+}
+.prev-next:has(> .previous-page-link):not(:has(> .next-page-link)) > .previous-page-link {
+	flex: 0 0 50%;
+	max-width: 50%;
 }
 .prev-next:has(> .next-page-link):not(:has(> .previous-page-link)) > .next-page-link {
 	flex: 0 0 50%;
@@ -682,12 +705,12 @@ footer {
 	flex-direction: row;
 	align-items: center;
 	background: var(--prev-next-bg);
-	color: var(--text);
+	color: #1b465f;
 	transition: all 0.3s ease;
 }
 .prev-next .nav-link:hover {
-	background: var(--hovered-toc-bg);
-	color: #000;
+	background: var(--hovered-prev-next-bg);
+	color: #fff;
 	transition: all 0.3s ease;
 }
 .prev-next .previous-page-link {

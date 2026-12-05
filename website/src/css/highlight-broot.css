@@ -1,0 +1,53 @@
+/* highlight.js theme, warm tones close to broot's default skin */
+
+pre code.hljs {
+	display: block;
+	overflow-x: auto;
+	padding: 1em;
+}
+code.hljs {
+	padding: 3px 5px;
+}
+.hljs {
+	color: #3a3530;
+}
+.hljs-attr, .hljs-attribute, .hljs-section, .hljs-name,
+.hljs-selector-tag, .hljs-selector-class, .hljs-selector-id,
+.hljs-selector-attr, .hljs-selector-pseudo {
+	color: #1b465f;
+}
+.hljs-keyword, .hljs-doctag, .hljs-type, .hljs-template-tag,
+.hljs-template-variable, .hljs-variable.language_, .hljs-meta .hljs-keyword {
+	color: #c05f00;
+	font-weight: bold;
+}
+.hljs-title, .hljs-title.class_, .hljs-title.function_, .hljs-built_in, .hljs-symbol {
+	color: #c05f00;
+}
+.hljs-number, .hljs-operator, .hljs-variable, .hljs-meta {
+	color: #9a6f00;
+}
+.hljs-literal {
+	color: #9aa3a8;
+}
+.hljs-string, .hljs-regexp, .hljs-meta .hljs-string, .hljs-bullet {
+	color: #2f7d4f;
+}
+.hljs-comment, .hljs-code, .hljs-formula, .hljs-quote {
+	color: #8c8c8c;
+	font-style: italic;
+}
+.hljs-emphasis {
+	font-style: italic;
+}
+.hljs-strong {
+	font-weight: bold;
+}
+.hljs-addition {
+	color: #2f7d4f;
+	background-color: #f0fff4;
+}
+.hljs-deletion {
+	color: #b31d28;
+	background-color: #ffeef0;
+}
