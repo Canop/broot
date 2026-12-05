@@ -265,7 +265,6 @@ impl TextView {
         self.total_lines_count = 0;
         let mut offset = 0;
         let mut number = 0;
-        static SYNTAXER: Lazy<Syntaxer> = Lazy::new(Syntaxer::default);
         let mut highlighter = if with_style {
             SYNTAXER.highlighter_for(&self.path, con)
         } else {
