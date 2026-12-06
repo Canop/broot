@@ -923,12 +923,7 @@ pub trait PanelState {
                 None
             },
         );
-        let sequence = exec_builder.sequence(
-            &seq_ex.sequence,
-            &cc.app.con.verb_store,
-            cc.app.con,
-            Some(self.get_type()),
-        );
+        let sequence = exec_builder.sequence(&seq_ex.sequence, cc.app.con);
         Ok(CmdResult::ExecuteSequence { sequence })
     }
 
@@ -1163,7 +1158,6 @@ pub trait PanelState {
                     )
                 } else {
                     let sel_info = self.sel_info(app_state);
-                    warn!("width: {width}");
                     match cc.app.con.verb_store.search_sel_info(
                         &invocation.name,
                         sel_info,

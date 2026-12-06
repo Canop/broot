@@ -17,46 +17,59 @@ pub use {
     },
 };
 
-use {
-    memmap2::Mmap,
-    std::{
-        fs::File,
-        io,
-        path::Path,
+use std::{
+    cell::RefCell,
+    fs::File,
+    io::{
+        self,
+        Read,
     },
+    path::Path,
 };
 
 pub const DEFAULT_MAX_FILE_SIZE: usize = 10 * 1024 * 1024;
 
-pub fn get_mmap<P: AsRef<Path>>(hay_path: P) -> io::Result<Mmap> {
-    let file = File::open(hay_path.as_ref())?;
-    let hay = unsafe { Mmap::map(&file)? };
-    Ok(hay)
+thread_local! {
+    static HAY_BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
-/// return the memmap to the file except if it was determined
-/// that the file is binary (from its extension, size, or first bytes)
+/// Read the file and call `f` with its content, except if it was
+/// determined that the file is binary (from its extension or first bytes)
 /// or is too big
-pub fn get_mmap_if_suitable<P: AsRef<Path>>(
+pub fn with_hay_if_suitable<P: AsRef<Path>, R>(
     hay_path: P,
     max_size: usize,
-) -> io::Result<Option<Mmap>> {
-    if let Some(ext) = hay_path.as_ref().extension().and_then(|s| s.to_str()) {
+    f: impl FnOnce(&[u8]) -> R,
+) -> io::Result<Option<R>> {
+    let hay_path = hay_path.as_ref();
+    if let Some(ext) = hay_path.extension().and_then(|s| s.to_str()) {
         if extensions::is_known_binary(ext) {
             return Ok(None);
         }
     }
-    let hay = get_mmap(&hay_path)?;
-    if hay.len() > max_size || magic_numbers::is_known_binary(&hay) {
+    let mut file = File::open(hay_path)?;
+    let len = file.metadata()?.len();
+    if len > max_size as u64 {
         return Ok(None);
     }
-    Ok(Some(hay))
+    HAY_BUFFER.with_borrow_mut(|buf| {
+        buf.clear();
+        buf.reserve(len as usize);
+        (&mut file).take(len).read_to_end(buf)?;
+        let hay = &buf[..];
+        let res = if magic_numbers::is_known_binary(hay) {
+            None
+        } else {
+            Some(f(hay))
+        };
+        Ok(res)
+    })
 }
 
 /// return true when the file looks suitable for searching as text.
 ///
-/// If a memmap will be needed afterwards, prefer to use `get_mmap_if_not_binary`
-/// which optimizes testing and getting the mmap.
+/// If the content will be needed afterwards, prefer to use `with_hay_if_suitable`
+/// which optimizes testing and reading the file.
 pub fn is_path_suitable<P: AsRef<Path>>(
     path: P,
     max_size: usize,
