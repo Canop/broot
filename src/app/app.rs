@@ -18,7 +18,10 @@ use {
         preview::PreviewState,
         program_error::ProgramError,
         skin::*,
-        syntactic::SyntaxTheme,
+        syntactic::{
+            BundledSyntaxTheme,
+            SyntaxTheme,
+        },
         task_sync::{
             Dam,
             Either,
@@ -264,9 +267,9 @@ impl App {
                     Internal::set_syntax_theme => {
                         let arg = cmd.as_verb_invocation().and_then(|vi| vi.args.as_ref());
                         match arg {
-                            Some(arg) => match SyntaxTheme::from_str(arg) {
+                            Some(arg) => match BundledSyntaxTheme::from_str(arg) {
                                 Ok(theme) => {
-                                    con.syntax_theme = Some(theme);
+                                    con.syntax_theme = SyntaxTheme::Bundled(theme);
                                     self.panels.update_preview(true, con);
                                 }
                                 Err(e) => {

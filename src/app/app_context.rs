@@ -30,10 +30,6 @@ use {
         verb::*,
     },
     crokey::crossterm::tty::IsTty,
-    syntect::highlighting::{
-        Theme,
-        ThemeSet,
-    },
     std::{
         convert::{
             TryFrom,
@@ -93,11 +89,7 @@ pub struct AppContext {
     pub ext_colors: ExtColorMap,
 
     /// the syntect theme to use for text files previewing
-    pub syntax_theme: Option<SyntaxTheme>,
-
-    /// a theme loaded from a .tmTheme file, used when syntax_theme is None,
-    /// which it is until a theme is chosen with :set_syntax_theme
-    pub custom_syntax_theme: Option<Theme>,
+    pub syntax_theme: SyntaxTheme,
 
     /// precomputed status to display in standard cases
     /// (ie when no verb is involved)
@@ -269,16 +261,12 @@ impl AppContext {
         }
         let reset_terminal_title_on_exit = config.reset_terminal_title_on_exit.unwrap_or(false);
         let preview_transformers = PreviewTransformers::new(&config.preview_transformers)?;
-        let custom_syntax_theme = config
-            .syntax_theme_file
+        let syntax_theme = config
+            .syntax_theme
             .as_ref()
-            .map(|path| {
-                ThemeSet::get_theme(path).map_err(|e| ConfError::InvalidSyntaxThemeFile {
-                    path: path.display().to_string(),
-                    details: e.to_string(),
-                })
-            })
-            .transpose()?;
+            .map(SyntaxTheme::try_from)
+            .transpose()?
+            .unwrap_or_default();
         let layout_instructions = config.layout_instructions.clone().unwrap_or_default();
         let kept_kitty_temp_files = config.kept_kitty_temp_files.unwrap_or(
             #[expect(clippy::missing_panics_doc, reason = "infallible")]
@@ -301,8 +289,7 @@ impl AppContext {
             show_selection_mark: config.show_selection_mark.unwrap_or(false),
             preview_overflow: config.wrap_previews.map(Overflow::from_wrap_bool).unwrap_or_default(),
             ext_colors,
-            syntax_theme: config.syntax_theme,
-            custom_syntax_theme,
+            syntax_theme,
             standard_status,
             true_colors,
             icons,

@@ -1,4 +1,5 @@
 use {
+    super::SyntaxTheme,
     crate::app::AppContext,
     once_cell::sync::Lazy,
     std::path::Path,
@@ -50,12 +51,12 @@ impl Syntaxer {
             .and_then(|e| e.to_str())
             .and_then(|ext| self.syntax_set.find_syntax_by_extension(ext))
             .map(|syntax| {
-                let theme = match (con.syntax_theme, &con.custom_syntax_theme) {
-                    (None, Some(theme)) => theme,
-                    (theme, _) => self
+                let theme = match &con.syntax_theme {
+                    SyntaxTheme::Custom(theme) => theme,
+                    SyntaxTheme::Bundled(theme) => self
                         .theme_set
                         .themes
-                        .get(theme.unwrap_or_default().syntect_name())
+                        .get(theme.syntect_name())
                         .unwrap_or_else(|| self.theme_set.themes.iter().next().unwrap().1),
                 };
                 let options = HighlightOptions {
