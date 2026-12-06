@@ -270,6 +270,23 @@ good_to_bad_9 = "rgb(200, 15, 14)"
 
 There's no obligation to really use a green to red scale. You may even use only one color if you like.
 
+# Syntax theme
+
+The colors of code in previews come from a syntax theme, set with `syntax_theme` next to the `skin` map, in the same file.
+
+The value is either the name of one of the [themes bundled in broot](../conf_file/#syntax-theme), or the path to a `.tmTheme` file, the format of Sublime Text and [bat](https://github.com/sharkdp/bat):
+
+```hjson
+syntax_theme: ~/.config/bat/themes/terafox.tmTheme
+```
+```toml
+syntax_theme = "~/.config/bat/themes/terafox.tmTheme"
+```
+
+A relative path is resolved from the directory of the file declaring it.
+
+A bundled theme can also be chosen, until broot is closed, with the `:set_syntax_theme` verb.
+
 # Contribute your own skin
 
 Don't hesitate to contact me on [Miaou](https://miaou.dystroy.org/3490) if you have a skin to propose or to discuss an existing one.
