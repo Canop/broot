@@ -157,7 +157,7 @@ You may also toggle options with a few keystrokes while inside broot.
 For example, you could have typed this `-sdp` while in broot.
 Or hit <kbd>alt</kbd><kbd>h</kbd> and you see hidden files.
 
-## Sort, see what takes space:
+## Sort, see what takes space
 
 You may sort by launching broot with `--sort-by-size` or `--sort-by-date`. Or you may, inside broot, type a space, then `sd`, and <kbd>enter</kbd> and you toggled the `:sort_by_date` mode.
 
@@ -176,7 +176,7 @@ If you hit `:fs`, you can check the usage of all filesystems, so that you focus 
 ![fs](website/src/img/20230930-fs.png)
 
 
-## Check git statuses:
+## Check git statuses
 
 Use `:gf` to display the statuses of files (what are the new ones, the modified ones, etc.), the current branch name, how many commits it is ahead (`↑`) or behind (`↓`) its upstream branch, and the change statistics.
 
