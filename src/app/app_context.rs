@@ -89,7 +89,7 @@ pub struct AppContext {
     pub ext_colors: ExtColorMap,
 
     /// the syntect theme to use for text files previewing
-    pub syntax_theme: Option<SyntaxTheme>,
+    pub syntax_theme: SyntaxTheme,
 
     /// precomputed status to display in standard cases
     /// (ie when no verb is involved)
@@ -261,6 +261,12 @@ impl AppContext {
         }
         let reset_terminal_title_on_exit = config.reset_terminal_title_on_exit.unwrap_or(false);
         let preview_transformers = PreviewTransformers::new(&config.preview_transformers)?;
+        let syntax_theme = config
+            .syntax_theme
+            .as_ref()
+            .map(SyntaxTheme::try_from)
+            .transpose()?
+            .unwrap_or_default();
         let layout_instructions = config.layout_instructions.clone().unwrap_or_default();
         let kept_kitty_temp_files = config.kept_kitty_temp_files.unwrap_or(
             #[expect(clippy::missing_panics_doc, reason = "infallible")]
@@ -283,7 +289,7 @@ impl AppContext {
             show_selection_mark: config.show_selection_mark.unwrap_or(false),
             preview_overflow: config.wrap_previews.map(Overflow::from_wrap_bool).unwrap_or_default(),
             ext_colors,
-            syntax_theme: config.syntax_theme,
+            syntax_theme,
             standard_status,
             true_colors,
             icons,

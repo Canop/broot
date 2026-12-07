@@ -266,6 +266,8 @@ syntax_theme = "OceanLight"
 
 Those themes come from [syntect](https://github.com/trishume/syntect) and are bundled in broot.
 
+You may also use a `.tmTheme` file: see [skins](../skins/#syntax-theme).
+
 
 # Terminal title
 

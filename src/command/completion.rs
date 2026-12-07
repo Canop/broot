@@ -6,7 +6,7 @@ use {
             self,
             PathAnchor,
         },
-        syntactic::SYNTAX_THEMES,
+        syntactic::BUNDLED_SYNTAX_THEMES,
         verb::*,
     },
     lazy_regex::regex_captures,
@@ -180,7 +180,7 @@ impl Completions {
     /// we have a verb and it asks for a theme
     fn for_theme_arg(arg: &str) -> Self {
         let arg = arg.to_lowercase();
-        let completions: Vec<String> = SYNTAX_THEMES
+        let completions: Vec<String> = BUNDLED_SYNTAX_THEMES
             .iter()
             .map(|st| st.name().to_lowercase())
             .filter_map(|name| name.strip_prefix(&arg).map(ToString::to_string))

@@ -3,6 +3,7 @@
 - a path containing the separator of a `cmd` sequence, eg `a;b.txt`, no longer splits the command it's inserted in
 - much faster content search, now reading files in parallel
 - when all files are filtered out, the status now tells whether they're hidden or gitignored
+- `syntax_theme` accepts the path to a `.tmTheme` file - Fix #318 - Thanks @matthewhadley
 
 <a name="v1.62.0"></a>
 ### v1.62.0 - 2026-11-01

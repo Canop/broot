@@ -18,7 +18,7 @@ use {
         preview::PreviewTransformerConf,
         program_error::ProgramError,
         skin::SkinEntry,
-        syntactic::SyntaxTheme,
+        syntactic::SyntaxThemeSource,
         verb::ExecPattern,
     },
     crokey::crossterm::style::Attribute,
@@ -155,7 +155,7 @@ pub struct Conf {
     pub special_paths: HashMap<GlobConf, SpecialHandlingConf>,
 
     #[serde(alias = "syntax-theme")]
-    pub syntax_theme: Option<SyntaxTheme>,
+    pub syntax_theme: Option<SyntaxThemeSource>,
 
     #[serde(alias = "terminal-title")]
     pub terminal_title: Option<ExecPattern>,
@@ -248,7 +248,9 @@ impl Conf {
         overwrite!(self, default_flags, conf);
         overwrite!(self, date_time_format, conf);
         overwrite!(self, icon_theme, conf);
-        overwrite!(self, syntax_theme, conf);
+        if let Some(source) = conf.syntax_theme.take() {
+            self.syntax_theme = Some(source.anchored(&path));
+        }
         overwrite!(self, disable_mouse_capture, conf);
         overwrite!(self, capture_mouse, conf);
         overwrite!(self, true_colors, conf);
