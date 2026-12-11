@@ -452,11 +452,15 @@ impl<'c> TreeBuilder<'c> {
         }
         while count > self.targeted_size {
             if let Some(sli) = remove_queue.pop() {
+                let was_match = self.blines[sli.id].has_match;
                 self.blines[sli.id].has_match = false;
                 let parent_id = self.blines[sli.id].parent_id.unwrap();
                 let parent = &mut self.blines[parent_id];
                 parent.nb_kept_children -= 1;
                 parent.next_child_idx -= 1; // to fix the number of "unlisted"
+                if was_match {
+                    parent.trimmed_matching_children += 1;
+                }
                 if parent.nb_kept_children == 0 {
                     remove_queue.push(SortableBId {
                         id: parent_id,
@@ -494,12 +498,13 @@ impl<'c> TreeBuilder<'c> {
         // marking a truncated list. Counting every not-yet-visited child made
         // the ellipsis appear during a search even when all matching children
         // of the directory were already shown (see #1214).
-        let unlisted = bline.children.as_ref().map_or(0, |children| {
-            children[bline.next_child_idx..]
-                .iter()
-                .filter(|&&child_id| self.blines[child_id].has_match)
-                .count()
-        });
+        let unlisted = bline.trimmed_matching_children
+            + bline.children.as_ref().map_or(0, |children| {
+                children[bline.next_child_idx..]
+                    .iter()
+                    .filter(|&&child_id| self.blines[child_id].has_match)
+                    .count()
+            });
         TreeLineBuilder {
             path,
             subpath,

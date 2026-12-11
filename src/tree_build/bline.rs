@@ -2,21 +2,12 @@ use {
     super::bid::BId,
     crate::{
         git::IgnoreChain,
-        path::{
-            Directive,
-            SpecialHandling,
-            normalize_path,
-        },
+        path::{Directive, SpecialHandling, normalize_path},
         tree::*,
         tree_build::TreeBuildError,
     },
     id_arena::Arena,
-    std::{
-        fs,
-        io,
-        path::PathBuf,
-        result::Result,
-    },
+    std::{fs, io, path::PathBuf, result::Result},
 };
 
 /// like a tree line, but with the info needed during the build
@@ -32,7 +23,8 @@ pub struct BLine {
     pub has_match: bool,
     pub direct_match: bool,
     pub score: i32,
-    pub nb_kept_children: i32, // used during the trimming step
+    pub nb_kept_children: i32,            // used during the trimming step
+    pub trimmed_matching_children: usize, // matching children removed by trim_excess
     pub git_ignore_chain: IgnoreChain,
     pub special_handling: SpecialHandling,
 }
@@ -65,6 +57,7 @@ impl BLine {
                 direct_match: false,
                 score: 0,
                 nb_kept_children: 0,
+                trimmed_matching_children: 0,
                 git_ignore_chain,
                 special_handling: Default::default(),
             }))
