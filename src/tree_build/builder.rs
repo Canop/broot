@@ -222,6 +222,7 @@ impl<'c> TreeBuilder<'c> {
             direct_match,
             score,
             nb_kept_children: 0,
+            trimmed_matching_children: 0,
             git_ignore_chain: IgnoreChain::default(),
             special_handling,
         })
@@ -556,10 +557,11 @@ impl<'c> TreeBuilder<'c> {
             if !bline.file_type.is_dir() || bline.next_child_idx > children.len() {
                 continue;
             }
-            let matching_after = children[bline.next_child_idx..]
-                .iter()
-                .filter(|&&c| self.blines[c].has_match)
-                .count();
+            let matching_after = bline.trimmed_matching_children
+                + children[bline.next_child_idx..]
+                    .iter()
+                    .filter(|&&c| self.blines[c].has_match)
+                    .count();
             // value actually produced by make_tree_line
             let unlisted = self.make_tree_line(*id).map(|l| l.unlisted).unwrap_or(0);
             if unlisted > 0 && matching_after == 0 {
