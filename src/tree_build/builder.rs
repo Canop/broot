@@ -458,7 +458,6 @@ impl<'c> TreeBuilder<'c> {
                 let parent_id = self.blines[sli.id].parent_id.unwrap();
                 let parent = &mut self.blines[parent_id];
                 parent.nb_kept_children -= 1;
-                parent.next_child_idx -= 1; // to fix the number of "unlisted"
                 if was_match {
                     parent.trimmed_matching_children += 1;
                 }
