@@ -104,8 +104,9 @@ if [[ $built -eq 0 ]]; then
     info "nothing compiled this run, keeping the staged completions"
 else
     mkdir -p build/completion
-    comp_dir=$(find "$CACHE" -type d -path '*/release/build/broot-*/out' 2>/dev/null | sed -n 1p || true)
-    [[ -n $comp_dir ]] || die "couldn't locate the generated completion scripts under $CACHE/"
+    comp_file=$(find "$CACHE" -type f -name broot.bash -path '*/release/build/broot*/out/*' -exec ls -t {} + 2>/dev/null | sed -n 1p || true)
+    [[ -n $comp_file ]] || die "couldn't locate the generated completion scripts under $CACHE/"
+    comp_dir=${comp_file%/*}
     cp "$comp_dir"/* build/completion/
     ok "completions copied from $comp_dir"
 fi
