@@ -24,3 +24,4 @@ dev.log
 .DS_Store
 /zigbuild
 /.intentionally-empty-file.o
+/todo

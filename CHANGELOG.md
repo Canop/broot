@@ -1,4 +1,5 @@
-### next
+<a name="v1.63.0"></a>
+### v1.63.0 - 2026-12-12
 - fix paths with spaces or special characters passed to an external verb by a `cmd` sequence, broken since 1.62
 - a path containing the separator of a `cmd` sequence, eg `a;b.txt`, no longer splits the command it's inserted in
 - much faster content search, now reading files in parallel
