@@ -25,6 +25,8 @@ modal = true
 initial_mode = "command"
 ```
 
+Every new panel state, eg after entering a directory, starts in this mode.
+
 If `modal` isn't set to `true`, the single letter shortcuts you define in configuration will be ignored (so you don't have to remove them if you don't want modality anymore).
 
 # Usage
