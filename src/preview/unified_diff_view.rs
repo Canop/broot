@@ -22,9 +22,15 @@ use {
             FileDiffContent,
             diff_worktree_vs_head,
         },
+        pattern::{
+            InputPattern,
+            NameMatch,
+            Pattern,
+        },
         program_error::ProgramError,
         skin::PanelSkin,
         syntactic::SEPARATOR_FILLING,
+        task_sync::Dam,
     },
     crokey::crossterm::{
         QueueableCommand,
@@ -45,12 +51,20 @@ use {
 };
 
 /// A displayed row of the diff
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Row {
-    /// indexes of the hunk and of the line in the hunk
-    Line(usize, usize),
-    /// a separator between two hunks
+    /// indexes of the hunk and of the line in the hunk, and match of the pattern
+    Line(usize, usize, Option<NameMatch>),
+    /// a separator between two hunks or two blocks of matching lines
     Separator,
+}
+impl Row {
+    fn name_match(&self) -> Option<&NameMatch> {
+        match self {
+            Self::Line(_, _, name_match) => name_match.as_ref(),
+            Self::Separator => None,
+        }
+    }
 }
 
 /// A preview showing the changes of a file since the last commit,
@@ -59,6 +73,7 @@ pub struct UnifiedDiffView {
     diff: FileDiff,
     rows: Vec<Row>,
     viewport: Viewport,
+    pub pattern: InputPattern,
 }
 
 /// The rows of a diff view, for layout by the viewport
@@ -69,11 +84,11 @@ struct DiffRows<'v> {
 impl<'v> DiffRows<'v> {
     fn line(
         &self,
-        row: Row,
+        row: &Row,
     ) -> Option<&'v DiffLine> {
         match (row, &self.diff.content) {
-            (Row::Line(hunk_idx, line_idx), FileDiffContent::Text(hunks)) => {
-                hunks.get(hunk_idx).and_then(|hunk| hunk.lines.get(line_idx))
+            (Row::Line(hunk_idx, line_idx, _), FileDiffContent::Text(hunks)) => {
+                hunks.get(*hunk_idx).and_then(|hunk| hunk.lines.get(*line_idx))
             }
             _ => None,
         }
@@ -88,7 +103,7 @@ impl Rows for DiffRows<'_> {
         idx: usize,
         width: usize,
     ) -> usize {
-        match self.line(self.rows[idx]) {
+        match self.line(&self.rows[idx]) {
             Some(line) => crate::display::row_count(line.content.chars(), width),
             None => 1, // separator
         }
@@ -99,8 +114,79 @@ impl Rows for DiffRows<'_> {
     ) -> usize {
         // the length in bytes overestimates the width in cells,
         // exactly for ASCII
-        self.line(self.rows[idx]).map_or(1, |line| line.content.len())
+        self.line(&self.rows[idx]).map_or(1, |line| line.content.len())
     }
+}
+
+/// Tell which lines of a hunk are displayed: all of them when not filtered,
+/// else the matching ones and their neighbours
+fn kept_lines(
+    matches: &[Option<NameMatch>],
+    filtered: bool,
+    lines_before: usize,
+    lines_after: usize,
+) -> Vec<bool> {
+    if !filtered {
+        return vec![true; matches.len()];
+    }
+    let mut kept = vec![false; matches.len()];
+    for (i, name_match) in matches.iter().enumerate() {
+        if name_match.is_some() {
+            let end = (i + lines_after + 1).min(matches.len());
+            for k in &mut kept[i.saturating_sub(lines_before)..end] {
+                *k = true;
+            }
+        }
+    }
+    if lines_before + lines_after > 0 {
+        for i in 1..kept.len().saturating_sub(1) {
+            if !kept[i] && kept[i - 1] && kept[i + 1] {
+                kept[i] = true;
+            }
+        }
+    }
+    kept
+}
+
+/// Build the rows of the diff, keeping only the lines matching the pattern
+/// and their neighbours when there's a pattern.
+/// Return None if the dam gets an event before it's done.
+fn build_rows(
+    diff: &FileDiff,
+    pattern: &Pattern,
+    lines_before: usize,
+    lines_after: usize,
+    dam: &Dam,
+) -> Option<Vec<Row>> {
+    let mut rows = Vec::new();
+    let FileDiffContent::Text(hunks) = &diff.content else {
+        return Some(rows);
+    };
+    let filtered = !pattern.is_empty();
+    for (hunk_idx, hunk) in hunks.iter().enumerate() {
+        if dam.has_event() {
+            return None;
+        }
+        let matches: Vec<Option<NameMatch>> = hunk
+            .lines
+            .iter()
+            .map(|line| if filtered { pattern.search_string(&line.content) } else { None })
+            .collect();
+        let kept = kept_lines(&matches, filtered, lines_before, lines_after);
+        let mut last_kept: Option<usize> = None;
+        for (line_idx, name_match) in matches.into_iter().enumerate() {
+            if !kept[line_idx] {
+                continue;
+            }
+            let contiguous = last_kept.is_some_and(|last| last + 1 == line_idx);
+            if !rows.is_empty() && !contiguous {
+                rows.push(Row::Separator);
+            }
+            rows.push(Row::Line(hunk_idx, line_idx, name_match));
+            last_kept = Some(line_idx);
+        }
+    }
+    Some(rows)
 }
 
 impl UnifiedDiffView {
@@ -112,28 +198,43 @@ impl UnifiedDiffView {
         Ok(Self::from_diff(diff))
     }
     pub fn from_diff(diff: FileDiff) -> Self {
-        let mut rows = Vec::new();
-        if let FileDiffContent::Text(hunks) = &diff.content {
-            for (hunk_idx, hunk) in hunks.iter().enumerate() {
-                if hunk_idx > 0 {
-                    rows.push(Row::Separator);
-                }
-                for line_idx in 0..hunk.lines.len() {
-                    rows.push(Row::Line(hunk_idx, line_idx));
-                }
-            }
-        }
+        let rows = build_rows(&diff, &Pattern::None, 0, 0, &Dam::unlimited()).unwrap_or_default();
         let mut view = Self {
             diff,
             rows,
             viewport: Viewport::default(),
+            pattern: InputPattern::none(),
         };
-        view.select_first_change();
+        view.select_next(true, Self::is_change_start);
         view
+    }
+    /// Build a view of the same diff showing only the lines matching the pattern,
+    /// and their neighbours. Return None if the dam gets an event before it's built
+    pub fn filtered(
+        &self,
+        pattern: InputPattern,
+        dam: &Dam,
+        con: &AppContext,
+    ) -> Option<Self> {
+        let rows = build_rows(
+            &self.diff,
+            &pattern.pattern,
+            con.lines_before_match_in_preview,
+            con.lines_after_match_in_preview,
+            dam,
+        )?;
+        let mut view = Self {
+            diff: self.diff.clone(),
+            rows,
+            viewport: Viewport::default(),
+            pattern,
+        };
+        view.select_next(true, Self::is_match);
+        Some(view)
     }
     fn line(
         &self,
-        row: Row,
+        row: &Row,
     ) -> Option<&DiffLine> {
         DiffRows {
             rows: &self.rows,
@@ -159,12 +260,12 @@ impl UnifiedDiffView {
         self.rows
             .get(idx..)?
             .iter()
-            .find_map(|&row| self.line(row).and_then(|line| line.new_number))
+            .find_map(|row| self.line(row).and_then(|line| line.new_number))
     }
     pub fn get_selected_line(&self) -> Option<String> {
         self.viewport
             .selection()
-            .and_then(|idx| self.rows.get(idx).copied())
+            .and_then(|idx| self.rows.get(idx))
             .and_then(|row| self.line(row))
             .map(|line| line.content.clone())
     }
@@ -174,7 +275,7 @@ impl UnifiedDiffView {
         &mut self,
         number: LineNumber,
     ) -> bool {
-        let idx = self.rows.iter().position(|&row| {
+        let idx = self.rows.iter().position(|row| {
             self.line(row)
                 .and_then(|line| line.new_number)
                 .is_some_and(|n| n >= number)
@@ -194,8 +295,16 @@ impl UnifiedDiffView {
     ) -> bool {
         self.rows
             .get(idx)
-            .and_then(|&row| self.line(row))
+            .and_then(|row| self.line(row))
             .is_some_and(|line| line.kind != DiffLineKind::Context)
+    }
+    fn is_match(
+        &self,
+        idx: usize,
+    ) -> bool {
+        self.rows
+            .get(idx)
+            .is_some_and(|row| row.name_match().is_some())
     }
     /// Return whether the row is the first line of a block of
     /// consecutive changed lines
@@ -205,25 +314,22 @@ impl UnifiedDiffView {
     ) -> bool {
         self.is_changed(idx) && (idx == 0 || !self.is_changed(idx - 1))
     }
-    /// Select the first line of the first block of changes
-    fn select_first_change(&mut self) {
-        if let Some(idx) = (0..self.rows.len()).find(|&idx| self.is_change_start(idx)) {
-            let rows = DiffRows {
-                rows: &self.rows,
-                diff: &self.diff,
-            };
-            self.viewport.select(idx, &rows);
-        }
-    }
-    /// Select the first line of the next block of changes
-    pub fn next_change(&mut self) {
-        let s = self
-            .viewport
-            .selection()
-            .unwrap_or(self.rows.len().saturating_sub(1));
-        for d in 1..=self.rows.len() {
-            let idx = (s + d) % self.rows.len();
-            if self.is_change_start(idx) {
+    /// Select the next (or previous) row verifying the predicate, cycling.
+    /// Without selection, the search starts at the first (or last) row.
+    fn select_next(
+        &mut self,
+        forward: bool,
+        pred: impl Fn(&Self, usize) -> bool,
+    ) {
+        let n = self.rows.len();
+        let s = match self.viewport.selection() {
+            Some(s) => s,
+            None if forward => n.saturating_sub(1),
+            None => 0,
+        };
+        for d in 1..=n {
+            let idx = if forward { (s + d) % n } else { (n + s - d) % n };
+            if pred(self, idx) {
                 let rows = DiffRows {
                     rows: &self.rows,
                     diff: &self.diff,
@@ -233,19 +339,22 @@ impl UnifiedDiffView {
             }
         }
     }
-    /// Select the first line of the previous block of changes
-    pub fn previous_change(&mut self) {
-        let s = self.viewport.selection().unwrap_or(0);
-        for d in 1..=self.rows.len() {
-            let idx = (self.rows.len() + s - d) % self.rows.len();
-            if self.is_change_start(idx) {
-                let rows = DiffRows {
-                    rows: &self.rows,
-                    diff: &self.diff,
-                };
-                self.viewport.select(idx, &rows);
-                return;
-            }
+    /// Select the next match when there's a pattern, else the first
+    /// line of the next block of changes
+    pub fn next_match(&mut self) {
+        if self.pattern.is_some() {
+            self.select_next(true, Self::is_match);
+        } else {
+            self.select_next(true, Self::is_change_start);
+        }
+    }
+    /// Select the previous match when there's a pattern, else the first
+    /// line of the previous block of changes
+    pub fn previous_match(&mut self) {
+        if self.pattern.is_some() {
+            self.select_next(false, Self::is_match);
+        } else {
+            self.select_next(false, Self::is_change_start);
         }
     }
     pub fn try_select_y(
@@ -330,12 +439,12 @@ impl UnifiedDiffView {
             let mut cw = CropWriter::new(w, code_width);
             let pos = positions.get(y).copied();
             let selected = pos.is_some_and(|pos| self.viewport.is_selected(pos.line));
-            match pos.map(|pos| (pos, self.rows[pos.line])) {
+            match pos.map(|pos| (pos, &self.rows[pos.line])) {
                 Some((_, Row::Separator)) => {
                     cw.queue_unstyled_str(" ")?;
                     cw.fill(&styles.preview_separator, &SEPARATOR_FILLING)?;
                 }
-                Some((pos, row @ Row::Line(..))) => {
+                Some((pos, row)) => {
                     let Some(line) = rows.line(row) else {
                         continue;
                     };
@@ -386,6 +495,8 @@ impl UnifiedDiffView {
                     // chars of the line displayed on this row
                     let from = if pos.sub == 0 { 0 } else { starts[pos.sub - 1] };
                     let to = starts.get(pos.sub).copied().unwrap_or(usize::MAX);
+                    let pos_list: &[usize] = row.name_match().map_or(&[], |nm| &nm.pos);
+                    // chars are buffered into runs of same style
                     let mut s = String::new();
                     for (ci, c) in line.content.chars().enumerate() {
                         if ci >= to {
@@ -394,10 +505,19 @@ impl UnifiedDiffView {
                         if ci < from || c == '\n' || c == '\r' {
                             continue;
                         }
+                        let matched = pos_list.binary_search(&ci).is_ok();
+                        if matched && !s.is_empty() {
+                            cw.queue_str(style, &s)?;
+                            s.clear();
+                        }
                         if c == '\t' {
                             s.extend(std::iter::repeat_n(' ', TAB_WIDTH));
                         } else {
                             s.push(c);
+                        }
+                        if matched {
+                            cw.queue_str(&styles.preview_match, &s)?;
+                            s.clear();
                         }
                     }
                     cw.queue_str(style, &s)?;
@@ -511,18 +631,90 @@ mod tests {
         assert_eq!(starts, vec![1, 6, 10, 15]);
         // the first change is initially selected
         assert_eq!(view.viewport.selection(), Some(1));
-        view.next_change();
+        view.next_match();
         assert_eq!(view.viewport.selection(), Some(6));
-        view.next_change();
+        view.next_match();
         assert_eq!(view.viewport.selection(), Some(10));
-        view.next_change();
+        view.next_match();
         assert_eq!(view.viewport.selection(), Some(15));
-        view.next_change();
+        view.next_match();
         assert_eq!(view.viewport.selection(), Some(1));
-        view.previous_change();
+        view.previous_match();
         assert_eq!(view.viewport.selection(), Some(15));
-        view.previous_change();
+        view.previous_match();
         assert_eq!(view.viewport.selection(), Some(10));
+    }
+
+    fn exact(s: &str) -> Pattern {
+        Pattern::NameExact(crate::pattern::ExactPattern::from(s))
+    }
+
+    #[test]
+    fn filtering() {
+        let mut h0 = hunk(1, "  ++    ");
+        for (i, line) in h0.lines.iter_mut().enumerate() {
+            line.content = format!("line {i}");
+        }
+        h0.lines[1].content = "foo".to_string();
+        h0.lines[6].content = "foo bar".to_string();
+        let mut h1 = hunk(30, " + ");
+        h1.lines[2].content = "a foo".to_string();
+        let diff = FileDiff {
+            path: std::path::PathBuf::from("f"),
+            content: FileDiffContent::Text(vec![h0, h1]),
+            insertions: 3,
+            deletions: 0,
+        };
+        let shown = |rows: &[Row]| -> Vec<Option<(usize, usize)>> {
+            rows.iter()
+                .map(|row| match row {
+                    Row::Line(h, l, _) => Some((*h, *l)),
+                    Row::Separator => None,
+                })
+                .collect()
+        };
+        // without pattern, all lines are shown
+        let rows = build_rows(&diff, &Pattern::None, 1, 1, &Dam::unlimited()).unwrap();
+        assert_eq!(rows.len(), 8 + 1 + 3);
+        // one line around each match, staying in the hunk
+        let rows = build_rows(&diff, &exact("foo"), 1, 1, &Dam::unlimited()).unwrap();
+        assert_eq!(
+            shown(&rows),
+            vec![
+                Some((0, 0)),
+                Some((0, 1)),
+                Some((0, 2)),
+                None,
+                Some((0, 5)),
+                Some((0, 6)),
+                Some((0, 7)),
+                None,
+                Some((1, 1)),
+                Some((1, 2)),
+            ],
+        );
+        assert_eq!(rows[9].name_match().unwrap().pos.as_slice(), &[2, 3, 4]);
+        assert!(rows[8].name_match().is_none());
+        // tab goes from match to match
+        let mut view = UnifiedDiffView {
+            diff,
+            rows,
+            viewport: Viewport::default(),
+            pattern: InputPattern {
+                raw: "foo".to_string(),
+                pattern: exact("foo"),
+            },
+        };
+        view.next_match();
+        assert_eq!(view.viewport.selection(), Some(1));
+        view.next_match();
+        assert_eq!(view.viewport.selection(), Some(5));
+        view.next_match();
+        assert_eq!(view.viewport.selection(), Some(9));
+        view.next_match();
+        assert_eq!(view.viewport.selection(), Some(1));
+        view.previous_match();
+        assert_eq!(view.viewport.selection(), Some(9));
     }
 
     #[test]

@@ -603,6 +603,7 @@ impl AppPanelsAndInputs {
         let Some(preview_idx) = self.panels.idx_by_type(PanelStateType::Preview) else {
             return;
         };
+        let old_input = self.panels.panels[preview_idx].state().get_starting_input();
         if let Some(pattern) = self.state().file_pattern_for_preview() {
             self.panels.panels[preview_idx]
                 .mut_state()
@@ -619,6 +620,10 @@ impl AppPanelsAndInputs {
                     .mut_state()
                     .set_selected(path, git_status, con);
             }
+        }
+        let new_input = self.panels.panels[preview_idx].state().get_starting_input();
+        if new_input != old_input {
+            self.inputs[preview_idx].set_content(&new_input);
         }
     }
 

@@ -45,7 +45,7 @@ impl Preview {
     /// build a preview, never failing (but the preview can be Preview::IOError).
     /// If the preferred mode can't be applied, an other mode is chosen.
     /// `pattern` is the search to be applied to the preview: the automatic
-    /// mode then doesn't choose the diff, which can't be searched.
+    /// mode then doesn't choose the diff, as the matches may be outside the changes.
     pub fn new(
         path: &Path,
         git_status: Option<LineGitStatus>,
@@ -227,6 +227,7 @@ impl Preview {
                         Err(_) => Some(Self::hex(path)), // FIXME try as unstyled if syntect crashed
                     }
                 }
+                Self::Diff(v) => v.filtered(pattern, dam, con).map(Self::Diff),
                 _ => None, // not filterable
             }
         } else {
@@ -278,12 +279,13 @@ impl Preview {
     }
     /// whether a content search (eg coming from the tree) applies to this preview
     pub fn accepts_content_search(&self) -> bool {
-        matches!(self, Self::Text(_))
+        matches!(self, Self::Text(_) | Self::Diff(_))
     }
     pub fn pattern(&self) -> InputPattern {
         match self {
             Self::Dir(dv) => dv.tree.options.pattern.clone(),
             Self::Text(sv) => sv.pattern.clone(),
+            Self::Diff(v) => v.pattern.clone(),
             _ => InputPattern::none(),
         }
     }
@@ -301,7 +303,7 @@ impl Preview {
         }
     }
     pub fn is_filterable(&self) -> bool {
-        matches!(self, Self::Text(_) | Self::Dir(_))
+        matches!(self, Self::Text(_) | Self::Dir(_) | Self::Diff(_))
     }
 
     pub fn get_selected_line(&self) -> Option<String> {
@@ -362,14 +364,14 @@ impl Preview {
     pub fn previous_match(&mut self) {
         match self {
             Self::Text(sv) => sv.previous_match(),
-            Self::Diff(v) => v.previous_change(),
+            Self::Diff(v) => v.previous_match(),
             _ => self.move_selection(-1, true),
         }
     }
     pub fn next_match(&mut self) {
         match self {
             Self::Text(sv) => sv.next_match(),
-            Self::Diff(v) => v.next_change(),
+            Self::Diff(v) => v.next_match(),
             _ => self.move_selection(1, true),
         }
     }

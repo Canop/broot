@@ -56,6 +56,7 @@ Hopefully [this blog post](https://dystroy.org/blog/broot-c-search/) should make
 When [git statuses](../tree_view/#git-information) are displayed, a file with a git change (modified, staged, added, renamed, or in conflict) is previewed as a unified diff between the working tree and the last commit:
 
 * <kbd>tab</kbd> and <kbd>shift</kbd><kbd>tab</kbd> jump from change to change
+* typing a pattern filters the diff, and <kbd>tab</kbd> then jumps from match to match
 * <kbd>ctrl</kbd><kbd>→</kbd> opens the file at the selected change, and <kbd>ctrl</kbd><kbd>←</kbd> brings you back to the diff
 
 The `:preview_diff` verb shows this diff for any file, and `:preview_text` shows the plain content instead.
