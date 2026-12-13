@@ -1,5 +1,6 @@
 mod diff;
 mod ignore;
+mod line_marks;
 mod status;
 mod status_computer;
 
@@ -15,6 +16,10 @@ pub use {
     ignore::{
         IgnoreChain,
         Ignorer,
+    },
+    line_marks::{
+        LineMark,
+        LineMarks,
     },
     status::{
         LineGitStatus,

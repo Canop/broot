@@ -20,6 +20,10 @@ use {
             InputPattern,
             NameMatch,
         },
+        git::{
+            LineMark,
+            LineMarks,
+        },
         program_error::ProgramError,
         skin::PanelSkin,
         task_sync::Dam,
@@ -52,6 +56,7 @@ use {
     syntect::highlighting::Style,
     termimad::{
         Area,
+        CompoundStyle,
         CropWriter,
         Filling,
         SPACE_FILLING,
@@ -118,6 +123,8 @@ pub struct Line {
 pub struct TextView {
     pub path: PathBuf,
     pub pattern: InputPattern,
+    /// the changes of the lines since the last commit
+    pub git_marks: Option<LineMarks>,
     lines: Vec<DisplayLine>,
     /// the file, when lines aren't kept in memory
     mmap: Option<Mmap>,
@@ -208,6 +215,7 @@ impl TextView {
         let mut sv = Self {
             path: path.to_path_buf(),
             pattern,
+            git_marks: None,
             lines: Vec::new(),
             mmap: None,
             viewport: Viewport::default(),
@@ -601,20 +609,46 @@ impl TextView {
                     let (_, regions, starts) = laid_out.as_ref().unwrap();
                     let regions: &[Region] = regions;
                     cw.w.queue(SetBackgroundColor(bg))?;
+                    // the first char of the gutter is the git mark of the line
+                    let mark = self
+                        .git_marks
+                        .as_ref()
+                        .filter(|_| pos.sub == 0)
+                        .and_then(|marks| marks.get(line.number));
+                    if let Some(mark) = mark {
+                        let mark_fg = match mark {
+                            LineMark::Added => styles.git_insertions.get_fg(),
+                            LineMark::Modified => styles.git_status_modified.get_fg(),
+                            LineMark::DeletedBelow | LineMark::DeletedAbove => {
+                                styles.git_deletions.get_fg()
+                            }
+                        };
+                        let mut mark_style = if show_line_number {
+                            styles.preview_line_number
+                        } else {
+                            CompoundStyle::with_bg(bg)
+                        };
+                        if let Some(fg) = mark_fg {
+                            mark_style.set_fg(fg);
+                        }
+                        cw.queue_char(&mark_style, mark.as_char())?;
+                    } else if show_line_number {
+                        cw.queue_char(&styles.preview_line_number, ' ')?;
+                    } else {
+                        cw.queue_unstyled_char(' ')?;
+                    }
                     if show_line_number {
                         if pos.sub == 0 {
                             cw.queue_g_string(
                                 &styles.preview_line_number,
-                                format!(" {:w$} ", line.number, w = max_number_len),
+                                format!("{:w$} ", line.number, w = max_number_len),
                             )?;
                         } else {
                             cw.queue_g_string(
                                 &styles.preview_line_number,
-                                " ".repeat(max_number_len + 2),
+                                " ".repeat(max_number_len + 1),
                             )?;
                         }
-                    } else {
-                        cw.queue_unstyled_str(" ")?;
                     }
                     cw.w.queue(SetBackgroundColor(bg))?;
                     if con.show_selection_mark {

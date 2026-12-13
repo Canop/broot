@@ -61,6 +61,8 @@ When [git statuses](../tree_view/#git-information) are displayed, a file with a 
 
 The `:preview_diff` verb shows this diff for any file, and `:preview_text` shows the plain content instead.
 
+The text preview of such a file marks the changes in its gutter: `+` for an added line, `~` for a modified one, `_` when lines were removed after this one, and `‾` when lines were removed at the start of the file.
+
 When the preview is opened with a content search (for example `c/test` in the tree, then <kbd>alt</kbd><kbd>→</kbd>), the matching lines are shown instead of the diff.
 
 # Copy & move between panels

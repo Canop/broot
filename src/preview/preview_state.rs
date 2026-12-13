@@ -121,6 +121,14 @@ impl PreviewState {
             .map(|c| &c.output_path)
             .unwrap_or(&self.source_path)
     }
+    /// The git status of the previewed file, which doesn't apply to a transformed file
+    fn preview_git_status(&self) -> Option<LineGitStatus> {
+        if self.transform.is_some() {
+            None
+        } else {
+            self.source_git_status
+        }
+    }
     fn vis_preview(&self) -> &Preview {
         self.filtered_preview.as_ref().unwrap_or(&self.preview)
     }
@@ -135,7 +143,7 @@ impl PreviewState {
         if self.preview.get_mode() == Some(mode) {
             return Ok(CmdResult::Keep);
         }
-        Ok(match Preview::with_mode(self.preview_path(), mode, con) {
+        Ok(match Preview::with_mode(self.preview_path(), mode, self.preview_git_status(), con) {
             Ok(preview) => {
                 self.preview = preview;
                 self.preferred_mode = Some(mode);
@@ -575,7 +583,8 @@ impl PanelState for PreviewState {
             {
                 // dive into the file, at the selected line
                 let line_number = self.preview.get_selected_line_number();
-                self.preview = Preview::unfiltered_text(self.preview_path(), con);
+                self.preview =
+                    Preview::unfiltered_text(self.preview_path(), self.preview_git_status(), con);
                 if let Some(number) = line_number {
                     self.preview.try_select_line_number(number);
                 }

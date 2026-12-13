@@ -2,6 +2,7 @@
 - the preview follows the content search of the tree - Fix #1056
 - the diff preview opens with the first change selected
 - the diff preview can be searched
+- the text preview of a file with git changes shows them in its gutter
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12

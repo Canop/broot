@@ -4,7 +4,10 @@ use {
         app::*,
         command::ScrollCommand,
         display::*,
-        git::LineGitStatus,
+        git::{
+            LineGitStatus,
+            LineMarks,
+        },
         hex::HexView,
         image::ImageView,
         pattern::InputPattern,
@@ -57,7 +60,7 @@ impl Preview {
             match preferred_mode {
                 Some(PreviewMode::Hex) => Self::hex(path),
                 Some(PreviewMode::Image) => Self::image(path),
-                Some(PreviewMode::Text) => Self::unfiltered_text(path, con),
+                Some(PreviewMode::Text) => Self::unfiltered_text(path, git_status, con),
                 Some(PreviewMode::Tty) => Self::tty(path),
                 Some(PreviewMode::Diff) => Self::diff(path, con),
                 None => {
@@ -68,7 +71,7 @@ impl Preview {
                     } else {
                         ImageView::new(path)
                             .map(Self::Image)
-                            .unwrap_or_else(|_| Self::unfiltered_text(path, con))
+                            .unwrap_or_else(|_| Self::unfiltered_text(path, git_status, con))
                     }
                 }
             }
@@ -81,6 +84,7 @@ impl Preview {
     pub fn with_mode(
         path: &Path,
         mode: PreviewMode,
+        git_status: Option<LineGitStatus>,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
         if path.is_file() {
@@ -91,16 +95,19 @@ impl Preview {
                 PreviewMode::Tty => TtyView::new(path)
                     .map(Self::Tty)
                     .map_err(ProgramError::from),
-                PreviewMode::Text => Ok(TextView::new(
-                    path,
-                    InputPattern::none(),
-                    &mut Dam::unlimited(),
-                    con,
-                    false,
-                )
-                .transpose()
-                .expect("syntactic view without pattern shouldn't be none")
-                .map(Self::Text)?),
+                PreviewMode::Text => {
+                    let mut sv = TextView::new(
+                        path,
+                        InputPattern::none(),
+                        &mut Dam::unlimited(),
+                        con,
+                        false,
+                    )
+                    .transpose()
+                    .expect("syntactic view without pattern shouldn't be none")?;
+                    sv.git_marks = git_marks(path, git_status);
+                    Ok(Self::Text(sv))
+                }
             }
         } else {
             Ok(Self::dir(
@@ -144,7 +151,7 @@ impl Preview {
             Ok(view) => Self::Diff(view),
             Err(e) => {
                 warn!("can't diff {path:?}: {e}");
-                Self::unfiltered_text(path, con)
+                Self::unfiltered_text(path, None, con)
             }
         }
     }
@@ -160,8 +167,20 @@ impl Preview {
     /// build a text preview (maybe with syntaxic coloring) if possible,
     /// a hex (binary) view if content isnt't UTF8, a ZeroLen file if there's
     /// no length (it's probably a linux pseudofile) or a IOError when
-    /// there's a IO problem
+    /// there's a IO problem.
+    /// A text preview shows the git changes of the lines when the git status has some.
     pub fn unfiltered_text(
+        path: &Path,
+        git_status: Option<LineGitStatus>,
+        con: &AppContext,
+    ) -> Self {
+        let mut preview = Self::unmarked_text(path, con);
+        if let Self::Text(sv) = &mut preview {
+            sv.git_marks = git_marks(path, git_status);
+        }
+        preview
+    }
+    fn unmarked_text(
         path: &Path,
         con: &AppContext,
     ) -> Self {
@@ -214,10 +233,13 @@ impl Preview {
     ) -> Option<Self> {
         if path.is_file() {
             match self {
-                Self::Text(_) => {
+                Self::Text(unfiltered) => {
                     match TextView::new(path, pattern, dam, con, false) {
                         // normal finished loading
-                        Ok(Some(sv)) => Some(Self::Text(sv)),
+                        Ok(Some(mut sv)) => {
+                            sv.git_marks = unfiltered.git_marks.clone();
+                            Some(Self::Text(sv))
+                        }
 
                         // interrupted search
                         Ok(None) => None,
@@ -451,5 +473,17 @@ impl Preview {
             Self::Diff(v) => v.display_info(w, screen, panel_skin, area),
             _ => Ok(()),
         }
+    }
+}
+
+/// The git marks of the lines of a file, when its git status has changes
+fn git_marks(
+    path: &Path,
+    git_status: Option<LineGitStatus>,
+) -> Option<LineMarks> {
+    if git_status.is_some_and(LineGitStatus::has_diff) {
+        LineMarks::of_file(path)
+    } else {
+        None
     }
 }
