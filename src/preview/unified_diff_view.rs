@@ -123,11 +123,13 @@ impl UnifiedDiffView {
                 }
             }
         }
-        Self {
+        let mut view = Self {
             diff,
             rows,
             viewport: Viewport::default(),
-        }
+        };
+        view.select_first_change();
+        view
     }
     fn line(
         &self,
@@ -202,6 +204,16 @@ impl UnifiedDiffView {
         idx: usize,
     ) -> bool {
         self.is_changed(idx) && (idx == 0 || !self.is_changed(idx - 1))
+    }
+    /// Select the first line of the first block of changes
+    fn select_first_change(&mut self) {
+        if let Some(idx) = (0..self.rows.len()).find(|&idx| self.is_change_start(idx)) {
+            let rows = DiffRows {
+                rows: &self.rows,
+                diff: &self.diff,
+            };
+            self.viewport.select(idx, &rows);
+        }
     }
     /// Select the first line of the next block of changes
     pub fn next_change(&mut self) {
@@ -497,7 +509,7 @@ mod tests {
         // rows: h0 = 0..4, sep 4, h1 = 5..8, sep 8, h2 = 9..17
         let starts: Vec<usize> = (0..view.rows.len()).filter(|&i| view.is_change_start(i)).collect();
         assert_eq!(starts, vec![1, 6, 10, 15]);
-        view.next_change();
+        // the first change is initially selected
         assert_eq!(view.viewport.selection(), Some(1));
         view.next_change();
         assert_eq!(view.viewport.selection(), Some(6));
