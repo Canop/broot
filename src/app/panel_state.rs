@@ -1019,7 +1019,7 @@ pub trait PanelState {
                 state: Box::new(PreviewState::new(
                     path.to_path_buf(),
                     git_status,
-                    InputPattern::none(),
+                    self.file_pattern_for_preview().unwrap_or_else(InputPattern::none),
                     preferred_mode,
                     self.tree_options(),
                     cc.app.con,
@@ -1121,6 +1121,19 @@ pub trait PanelState {
         _path: PathBuf,
         _git_status: Option<LineGitStatus>,
         _con: &AppContext,
+    ) {
+        // this function is useful for preview states
+    }
+
+    /// The pattern filtering file contents in the preview panel, if this state drives it
+    fn file_pattern_for_preview(&self) -> Option<InputPattern> {
+        None
+    }
+
+    /// Receive the file content pattern derived from the tree of the active panel
+    fn set_tree_file_pattern(
+        &mut self,
+        _pattern: InputPattern,
     ) {
         // this function is useful for preview states
     }

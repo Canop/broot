@@ -74,7 +74,7 @@ pub fn new_panel_on_path(
         // deal with the original path
     }
     if purpose.is_preview() {
-        let pattern = tree_options.pattern.tree_to_preview();
+        let pattern = tree_options.pattern.tree_to_file_content();
         CmdResult::NewPanel {
             state: Box::new(PreviewState::new(path, None, pattern, None, tree_options, con)),
             purpose,

@@ -241,6 +241,10 @@ impl PanelState for BrowserState {
         Some(&self.displayed_tree().selected_line().path)
     }
 
+    fn file_pattern_for_preview(&self) -> Option<InputPattern> {
+        Some(self.displayed_tree().options.pattern.tree_to_file_content())
+    }
+
     fn selection(&self) -> Option<Selection<'_>> {
         let tree = self.displayed_tree();
         let mut selection = tree.selected_line().as_selection();

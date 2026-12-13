@@ -1,3 +1,6 @@
+### next
+- the preview follows the content search of the tree - Fix #1056
+
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12
 - fix paths with spaces or special characters passed to an external verb by a `cmd` sequence, broken since 1.62

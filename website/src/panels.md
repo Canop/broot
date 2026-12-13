@@ -47,6 +47,8 @@ You can search with fuzzy patterns or regular expressions inside a text preview 
 
 You can go from the selected matched line to the unfiltered text, at the right place, with <kbd>ctrl</kbd><kbd>→</kbd> (and then back to the list of matching lines with <kbd>ctrl</kbd><kbd>←</kbd>).
 
+When the tree is filtered by a content search, for example `c/test`, a text preview shows the matching lines, and follows the search when it changes.
+
 Hopefully [this blog post](https://dystroy.org/blog/broot-c-search/) should make the complete search workflow look natural.
 
 ## Diff preview

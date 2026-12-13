@@ -276,6 +276,10 @@ impl Preview {
             Self::Dir(_) => None,
         }
     }
+    /// whether a content search (eg coming from the tree) applies to this preview
+    pub fn accepts_content_search(&self) -> bool {
+        matches!(self, Self::Text(_))
+    }
     pub fn pattern(&self) -> InputPattern {
         match self {
             Self::Dir(dv) => dv.tree.options.pattern.clone(),

@@ -54,6 +54,8 @@ pub struct PreviewState {
     pending_pattern: InputPattern, // a pattern (or not) which has not yet be applied
     filtered_preview: Option<Preview>,
     removed_pattern: InputPattern,
+    /// last file content pattern received from the tree
+    tree_file_pattern: InputPattern,
     /// whether the diff preview was left to look at the file
     left_diff: bool,
     preferred_mode: Option<PreviewMode>,
@@ -65,7 +67,7 @@ impl PreviewState {
     pub fn new(
         source_path: PathBuf,
         source_git_status: Option<LineGitStatus>,
-        pending_pattern: InputPattern,
+        tree_file_pattern: InputPattern,
         preferred_mode: Option<PreviewMode>,
         tree_options: TreeOptions,
         con: &AppContext,
@@ -79,17 +81,22 @@ impl PreviewState {
             Some(transform) => Preview::new(
                 &transform.output_path,
                 None,
-                &pending_pattern,
+                &tree_file_pattern,
                 preferred_mode.or(Some(transform.mode)),
                 con,
             ),
             None => Preview::new(
                 &source_path,
                 source_git_status,
-                &pending_pattern,
+                &tree_file_pattern,
                 preferred_mode,
                 con,
             ),
+        };
+        let pending_pattern = if preview.accepts_content_search() {
+            tree_file_pattern.clone()
+        } else {
+            InputPattern::none()
         };
         PreviewState {
             preview_area,
@@ -98,6 +105,7 @@ impl PreviewState {
             source_git_status,
             transform,
             preview,
+            tree_file_pattern,
             pending_pattern,
             filtered_preview: None,
             removed_pattern: InputPattern::none(),
@@ -275,14 +283,24 @@ impl PanelState for PreviewState {
         git_status: Option<LineGitStatus>,
         con: &AppContext,
     ) {
-        let selected_line_number = if self.preview_path() == path {
-            self.preview.get_selected_line_number()
+        let same_path = self.preview_path() == path;
+        let selected_line_number = if same_path {
+            self.vis_preview().get_selected_line_number()
         } else {
             self.left_diff = false;
             None
         };
-        if let Some(fp) = &self.filtered_preview {
-            self.pending_pattern = fp.pattern();
+        // the current filter is kept on the same file, and on a new file when
+        // it was typed in the preview; otherwise the tree's one applies
+        let current = match self.filtered_preview.take() {
+            Some(fp) => fp.pattern(),
+            None => self.pending_pattern.take(),
+        };
+        let kept = same_path || (current.is_some() && current != self.tree_file_pattern);
+        let wanted = if kept {
+            current
+        } else {
+            self.tree_file_pattern.clone()
         };
         self.transform = con
             .preview_transformers
@@ -292,23 +310,49 @@ impl PanelState for PreviewState {
             Some(transform) => Preview::new(
                 &transform.output_path,
                 None,
-                &self.pending_pattern,
+                &wanted,
                 self.preferred_mode.or(Some(transform.mode)),
                 con,
             ),
             None => Preview::new(
                 &path,
                 git_status,
-                &self.pending_pattern,
+                &wanted,
                 self.preferred_mode,
                 con,
             ),
+        };
+        self.pending_pattern = if kept || self.preview.accepts_content_search() {
+            wanted
+        } else {
+            InputPattern::none()
         };
         if let Some(number) = selected_line_number {
             self.preview.try_select_line_number(number);
         }
         self.source_path = path;
         self.source_git_status = git_status;
+    }
+
+    fn set_tree_file_pattern(
+        &mut self,
+        pattern: InputPattern,
+    ) {
+        if pattern == self.tree_file_pattern {
+            return;
+        }
+        self.tree_file_pattern = pattern;
+        self.removed_pattern = InputPattern::none();
+        if let Some(filtered_preview) = self.filtered_preview.take() {
+            if let Some(number) = filtered_preview.get_selected_line_number() {
+                self.preview.try_select_line_number(number);
+            }
+        }
+        self.pending_pattern = if self.preview.accepts_content_search() {
+            self.tree_file_pattern.clone()
+        } else {
+            InputPattern::none()
+        };
     }
 
     fn selection(&self) -> Option<Selection<'_>> {

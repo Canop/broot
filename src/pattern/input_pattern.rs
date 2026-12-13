@@ -63,9 +63,9 @@ impl InputPattern {
     pub fn as_option(self) -> Option<Self> {
         if self.is_some() { Some(self) } else { None }
     }
-    /// from a pattern used to filter a tree, build a pattern
-    /// which would make sense to filter a previewed file
-    pub fn tree_to_preview(&self) -> Self {
+    /// The pattern filtering the content of a file, derived from
+    /// the content part of this tree pattern
+    pub fn tree_to_file_content(&self) -> Self {
         let regex_parts: Option<(String, String)> = match &self.pattern {
             Pattern::ContentExact(cp) => Some(cp.to_regex_parts()),
             Pattern::ContentRegex(rp) => Some(rp.to_regex_parts()),
@@ -99,7 +99,7 @@ impl InputPattern {
 }
 
 #[test]
-fn test_tree_to_preview() {
+fn test_tree_to_file_content() {
     fn make_pat(s: &str) -> InputPattern {
         let cp = crate::command::CommandParts::from(s);
         let search_modes = SearchModeMap::default();
@@ -114,33 +114,33 @@ fn test_tree_to_preview() {
         }
     }
 
-    assert_eq!(make_pat("c/test").tree_to_preview(), make_pat("/test"));
+    assert_eq!(make_pat("c/test").tree_to_file_content(), make_pat("/test"));
     assert_eq!(
-        make_pat("/java$/&c/test").tree_to_preview(),
+        make_pat("/java$/&c/test").tree_to_file_content(),
         make_pat("/test")
     );
     assert_eq!(
-        make_pat("!c/test").tree_to_preview(),
+        make_pat("!c/test").tree_to_file_content(),
         make_pat("")
     );
     assert_eq!(
-        make_pat(".java&!c/test").tree_to_preview(),
+        make_pat(".java&!c/test").tree_to_file_content(),
         make_pat("")
     );
     assert_eq!(
-        make_pat(".java|c/test").tree_to_preview(),
+        make_pat(".java|c/test").tree_to_file_content(),
         make_pat("")
     );
     assert_eq!(
-        make_pat("!.java&c/test").tree_to_preview(),
+        make_pat("!.java&c/test").tree_to_file_content(),
         make_pat("/test")
     );
     assert_eq!(
-        make_pat("(.java|.rs)&c/test").tree_to_preview(),
+        make_pat("(.java|.rs)&c/test").tree_to_file_content(),
         make_pat("/test")
     );
     assert_eq!(
-        make_pat(".java&(c/foo/|c/bar/)").tree_to_preview(),
+        make_pat(".java&(c/foo/|c/bar/)").tree_to_file_content(),
         make_pat("")
     );
 
