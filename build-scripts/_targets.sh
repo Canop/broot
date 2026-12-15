@@ -29,19 +29,22 @@ fi
 #   host: optional — restrict to a host OS (uname -s, e.g. Linux, Darwin). Empty = any.
 #   Lines that are blank or start with # are ignored — comment a row out to disable a target.
 # macOS is not listed here; it's handled separately via DARWIN_METHOD.
+#
+# A gnu triple carries a glibc suffix (e.g. x86_64-unknown-linux-gnu.2.28) to pin
+# the minimum glibc; zigbuild honours it, and the suffix is dropped from the
+# build/ and archive paths.
 _matrix_rows() {
     while IFS= read -r line; do
         [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
         printf '%s\n' "$line"
     done <<'EOF'
-x86-64 GLIBC|x86_64-unknown-linux-gnu|zig|clipboard,sixel|
+x86-64 GLIBC|x86_64-unknown-linux-gnu.2.28|zig|clipboard,sixel|
 MUSL|x86_64-unknown-linux-musl|zig|sixel|
-ARM 32|armv7-unknown-linux-gnueabihf|zig|sixel|
+ARM 32|armv7-unknown-linux-gnueabihf.2.28|zig|sixel|
 ARM 32 MUSL|armv7-unknown-linux-musleabi|cross|sixel|Linux
-ARM 64|aarch64-unknown-linux-gnu|zig|sixel|
+ARM 64|aarch64-unknown-linux-gnu.2.28|zig|sixel|
 ARM 64 MUSL|aarch64-unknown-linux-musl|zig|sixel|
 Windows|x86_64-pc-windows-gnu|zig|clipboard,sixel|
-GLIBC 2.28|x86_64-unknown-linux-gnu.2.28|zig|sixel|
 Android x86_64|x86_64-linux-android|ndk|clipboard,sixel|
 # NetBSD/amd64|x86_64-unknown-netbsd|cross|sixel|Linux   uncomment to build NetBSD (zig can't target it; needs a Linux host with working cross)
 EOF
@@ -78,10 +81,10 @@ all_release_targets() {
     echo "macOS|aarch64-apple-darwin|native|clipboard,sixel"
 }
 
-# Triples whose binary is already staged for the current release id, one per
-# line. The id pins version + commit, so anything found here was built from
-# exactly the current source and needn't be rebuilt. Silent and empty when
-# staging isn't configured or the server can't be reached.
+# Triples (without glibc suffix) whose binary is already staged for the current
+# release id, one per line. The id pins version + commit, so anything found here
+# was built from exactly the current source and needn't be rebuilt. Silent and
+# empty when staging isn't configured or the server can't be reached.
 staged_triples() {
     staging_configured || return 0
     local dest
@@ -91,11 +94,19 @@ staged_triples() {
         | sed -n 's:.*/\([^/]*\)/[^/]*$:\1:p' | sort -u || true
 }
 
-# The binary path inside build/ for a triple: build/<triple>/broot[.exe]
+# The binary path inside build/ for a triple: build/<triple>/broot[.exe], without
+# the glibc suffix of the triple.
 target_binary() { # target_binary <triple>
     local triple=$1 exe=$NAME
     [[ $triple == *windows* ]] && exe="$NAME.exe"
-    printf 'build/%s/%s\n' "$triple" "$exe"
+    printf 'build/%s/%s\n' "${triple%%.*}" "$exe"
+}
+
+# The highest GLIBC_x.y symbol version a binary requires; empty when none.
+_max_glibc() { # _max_glibc <path>
+    local v
+    v=$(strings "$1" | sed -n 's/^GLIBC_\([0-9][0-9.]*\)$/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+    printf '%s\n' "$v"
 }
 
 # What `file` must report for a triple's binary. A binary served under the wrong
@@ -115,9 +126,9 @@ _arch_pattern() { # _arch_pattern <triple>
 }
 
 # Check a freshly built binary exists and is what it claims to be: right arch,
-# static for musl, no duplicate linked dylib on macOS (the signature of issue
-# #1194), and — when it's for this very host — that it runs and reports the
-# expected version.
+# static for musl, no glibc newer than the one pinned by the triple, no duplicate
+# linked dylib on macOS (the signature of issue #1194), and — when it's for this
+# very host — that it runs and reports the expected version.
 verify_binary() { # verify_binary <path> <triple>
     local bin=$1 triple=$2 desc pattern
     [[ -f $bin ]] || die "expected binary not produced: $bin"
@@ -132,6 +143,15 @@ verify_binary() { # verify_binary <path> <triple>
         if [[ $triple == *-musl* && $desc == *"dynamically linked"* ]]; then
             warn "$triple binary is dynamically linked"
         fi
+    fi
+    if [[ $triple == *-gnu*.* ]]; then
+        need strings "install binutils (Linux) or the Xcode command line tools (macOS)"
+        local pinned=${triple#*.} required
+        required=$(_max_glibc "$bin")
+        [[ -n $required ]] || die "$bin requires no GLIBC symbol version, expected at most $pinned"
+        [[ $(printf '%s\n%s\n' "$required" "$pinned" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1) == "$pinned" ]] \
+            || die "$bin requires glibc $required, expected at most $pinned"
+        ok "requires glibc $required"
     fi
     if [[ $triple == *-apple-darwin ]] && have otool; then
         local dups
@@ -149,7 +169,7 @@ verify_binary() { # verify_binary <path> <triple>
 }
 
 # Build one target described by a "label|triple|tool|features" row and copy the
-# resulting binary into build/<triple>/.
+# resulting binary into build/<triple>/ (without glibc suffix).
 build_row() { # build_row "<label>|<triple>|<tool>|<features>"
     local label triple tool features
     IFS='|' read -r label triple tool features <<< "$1"
@@ -168,6 +188,7 @@ build_row() { # build_row "<label>|<triple>|<tool>|<features>"
             bin="$tdir/$triple/release/$exe" ;;
         native)
             need cargo "install the Rust toolchain — https://rustup.rs"
+            rustup target add "$triple" >/dev/null   # idempotent
             cargo build --release --locked --target "$triple" \
                 --target-dir "$tdir" ${feat[@]+"${feat[@]}"}
             bin="$tdir/$triple/release/$exe" ;;
@@ -200,7 +221,9 @@ build_row() { # build_row "<label>|<triple>|<tool>|<features>"
     esac
 
     verify_binary "$bin" "$triple"
-    mkdir -p "build/$triple"
-    cp "$bin" "build/$triple/"
-    ok "$label → build/$triple/$exe"
+    local dest
+    dest=$(target_binary "$triple")
+    mkdir -p "${dest%/*}"
+    cp "$bin" "$dest"
+    ok "$label → $dest"
 }

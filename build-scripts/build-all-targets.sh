@@ -85,7 +85,7 @@ skipped=0
 while IFS= read -r row; do
     [[ -n $row ]] || continue
     IFS='|' read -r label triple _tool _feat <<< "$row"
-    if [[ ${#staged[@]} -gt 0 ]] && printf '%s\n' "${staged[@]}" | grep -qxF "$triple"; then
+    if [[ ${#staged[@]} -gt 0 ]] && printf '%s\n' "${staged[@]}" | grep -qxF "${triple%%.*}"; then
         info "$label ($triple) already staged, skipped"
         skipped=$((skipped + 1))
         continue

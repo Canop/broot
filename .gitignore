@@ -11,6 +11,7 @@
 /build-scripts/_local.sh
 /compile.sh
 /build-scripts/fix-win-toolchain.sh
+/dist
 /glassbench_*.db
 /press
 /releases

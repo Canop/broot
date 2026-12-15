@@ -3,6 +3,8 @@
 - the diff preview opens with the first change selected
 - the diff preview can be searched
 - the text preview of a file with git changes shows them in its gutter
+- GitHub releases come with one archive per platform and a `sha256sums` file
+- linux gnu binaries now only require glibc 2.28
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12

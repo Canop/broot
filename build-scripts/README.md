@@ -28,7 +28,12 @@ Linux), so a release is built on both and assembled through a staging server.
    Refuses to go on unless HEAD is exactly `origin/main` (not unpushed, not
    behind) and no `v<version>` tag exists on origin at another commit. Then
    fetches the staged artifacts, checks every target is present, verifies each
-   binary, and produces `broot_<version>.zip`.
+   binary, and produces `broot_<version>.zip` and `dist/`, the files of the
+   GitHub release (see [The archives](#the-archives)).
+
+   `--dry-run` packages without committing to a release, to inspect `dist/`:
+   it neither stops nor asks, but lists at the end everything a real release
+   would stop on or ask about (exiting with 1 if it would stop).
 
 3. Publish:
 
@@ -40,25 +45,76 @@ Linux), so a release is built on both and assembled through a staging server.
    copy of everything the other machines deployed. Previous zips are left in
    place, so old versions stay downloadable.
 
-   It then creates and pushes the `v<version>` tag on HEAD, and runs
-   `website/deploy.sh`, last, so the site never describes a version whose
-   binaries aren't online yet.
+   It then creates and pushes the `v<version>` tag on HEAD (retrying when GitHub
+   fails transiently), runs `github-release.sh`, and runs `website/deploy.sh`,
+   last, so the site never describes a version whose binaries aren't online yet.
 
-4. Create the GitHub release from that tag, not from a branch:
+   `github-release.sh` creates the GitHub release from that tag as a **draft**,
+   with the files of `dist/` and the version's `CHANGELOG.md` section as notes;
+   when the release already exists, its files are replaced instead. If it fails,
+   `deploy.sh` warns and goes on with the website: fix the cause, then run
+   `./build-scripts/github-release.sh` alone. It refuses a dry run's `dist/`.
 
-       gh release create v<version> broot_<version>.zip --verify-tag
+   Both need `gh`, logged in to github.com (`gh auth login`); `deploy.sh` checks
+   it before building.
 
-   With "target: main" in the GitHub form, the tag lands on whatever `main` is
-   on GitHub at that moment.
+4. Review the draft on GitHub, edit its notes if needed, and publish it.
 
 Staging and deploy settings come from `build-scripts/_local.sh` (see below).
-Without it, `release.sh` builds locally on a single host and `deploy.sh` won't run.
+Without staging, `release.sh` only accepts a local build in a dry run, as no
+host builds every target, and `deploy.sh` won't run without `BROOT_DEPLOY_TARGET`.
 
 A dirty tree doesn't block either step, but both ask first: `build-all-targets.sh`
 offers to stage it anyway (recorded in a `<version>-<commit>.dirty` marker beside
 the staging dir, and already-staged targets are then rebuilt rather than reused),
 and `release.sh` reports every host that staged uncommitted work before packaging.
 Set `BROOT_YES=1` to answer yes to all of it without a terminal.
+
+## The archives
+
+`broot_<version>.zip` holds the contents of `build/`, with no wrapping directory:
+
+    aarch64-apple-darwin/broot       one directory per triple
+    x86_64-pc-windows-gnu/broot.exe
+    ...
+    completion/                      shell completion scripts
+    default-conf/
+    resources/                       the vscode-icon font
+    broot.1                          man page
+    CHANGELOG.md
+    README.md
+    install.md
+    version                          read by the website to show the current version
+
+`dist/` holds exactly the files of the GitHub release: that zip, one archive per
+target, and `sha256sums`. Each per-target archive is a `.tar.gz` (a `.zip` for
+Windows) unpacking to a single directory:
+
+    broot-v<version>-<triple>/
+        broot                        broot.exe on Windows
+        broot.1
+        completion/
+        CHANGELOG.md
+        LICENSE
+        README.md
+
+On the server, `deploy.sh` also publishes two legacy paths used by third-party
+install scripts, outside the zip and `dist/`: `x86_64-linux`, a link to
+`x86_64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu.2.28`, a copy of it.
+
+## Targets
+
+The release matrix lives in `_targets.sh`. The linux gnu targets carry a glibc
+suffix (e.g. `x86_64-unknown-linux-gnu.2.28`): cargo-zigbuild links them against
+glibc 2.28, so they run on RHEL 8 and every more recent distribution. The suffix
+is dropped from the `build/` and archive paths, and every gnu binary is checked
+not to require a more recent glibc.
+
+Which host builds a target that both can build (Windows, and every zig or ndk
+target) depends on the order of the runs: the first to stage it wins, and the
+others skip it, unless they run with `--force` or from a dirty tree, or both run
+at the same time, in which case the last to push overwrites it. Set the host
+column of a row to pin it to one OS.
 
 ## Machine-local config (`_local.sh`)
 
@@ -99,6 +155,8 @@ BROOT_WWW_DIR="$HOME/dev/www/dystroy"              # termux-deploy.sh
 
 - `build-target.sh <filter>` — build one target (`--list` to see them), e.g.
   `./build-scripts/build-target.sh aarch64-apple-darwin`
+- `github-release.sh` — create or update the draft GitHub release from `dist/`;
+  run by `deploy.sh`, run it alone after fixing a failure there
 - `build.sh` — quick local `cargo build --release --features clipboard,sixel`
 - `win-deploy.sh`, `termux-deploy.sh` — build and push a single Windows / Android binary
 - `fix-win-toolchain.sh` — Linux-only mingw fixup (unused with the current setup)

@@ -30,7 +30,9 @@ Binaries are made available at every release in [download](https://dystroy.org/b
 
 The archives there contain precompiled binaries, as well as licenses, shell completion scripts, and other files.
 
-All releases are also available on [GitHub releases](https://github.com/Canop/broot/releases).
+All releases are also available on [GitHub releases](https://github.com/Canop/broot/releases), with one archive per platform and a `sha256sums` file to check them.
+
+The linux binaries linked against glibc (`*-linux-gnu*`) need glibc 2.28 or more recent (e.g. RHEL 8, Debian 10, Ubuntu 20.04). The musl ones (`*-linux-musl*`) have no such requirement.
 
 When you download executable files, you'll have to ensure the shell can find them. An easy solution on linux is for example to put them in `/usr/local/bin`. You may also have to set them executable using `chmod +x broot`.
 
