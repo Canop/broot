@@ -61,7 +61,7 @@ impl Tree {
         let selected_path = self.selected_line().path.to_path_buf();
         mem::swap(&mut self.lines, &mut tree.lines);
         self.git_status = tree.git_status;
-        self.scroll = 0;
+        self.scroll = self.scroll.min(self.lines.len().saturating_sub(page_height));
         if !self.try_select_path(&selected_path) && self.selection >= self.lines.len() {
             self.selection = 0;
         }
