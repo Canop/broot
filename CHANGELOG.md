@@ -6,6 +6,8 @@
 - GitHub releases come with one archive per platform and a `sha256sums` file
 - linux gnu binaries now only require glibc 2.28
 - closing the preview, or refreshing, no longer scrolls the tree - Fix #1236
+- `select_first` and `select_last` work in the staging area, trash, filesystems and help panels - Fix #1237
+- fix a crash on page down in an empty trash
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12

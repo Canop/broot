@@ -153,6 +153,12 @@ impl FilteredStage {
     pub fn unselect(&mut self) {
         self.selection = None
     }
+    pub fn select_first(&mut self) {
+        self.selection = if self.paths_idx.is_empty() { None } else { Some(0) };
+    }
+    pub fn select_last(&mut self) {
+        self.selection = self.paths_idx.len().checked_sub(1);
+    }
     /// unstage the selection, if any, or return false.
     /// If possible we select the item below so that the user
     /// may easily remove a few items

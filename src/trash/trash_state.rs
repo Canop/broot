@@ -186,6 +186,26 @@ impl TrashState {
         CmdResult::Keep
     }
 
+    fn select_first(&mut self) -> CmdResult {
+        if let Some(f) = self.filtered.as_mut() {
+            f.selection_idx = (!f.items.is_empty()).then_some(0);
+        } else {
+            self.selection_idx = (!self.items.is_empty()).then_some(0);
+        }
+        self.scroll = 0;
+        CmdResult::Keep
+    }
+
+    fn select_last(&mut self) -> CmdResult {
+        if let Some(f) = self.filtered.as_mut() {
+            f.selection_idx = f.items.len().checked_sub(1);
+        } else {
+            self.selection_idx = self.items.len().checked_sub(1);
+        }
+        self.show_selection();
+        CmdResult::Keep
+    }
+
     fn selected_item(&self) -> Option<&TrashItem> {
         if let Some(f) = self.filtered.as_ref() {
             f.selection_idx.map(|idx| &f.items[idx])
@@ -581,6 +601,8 @@ impl PanelState for TrashState {
             Internal::line_up_no_cycle => {
                 self.move_line(internal_exec, input_invocation, -1, false)
             }
+            Internal::select_first => self.select_first(),
+            Internal::select_last => self.select_last(),
             Internal::open_stay => {
                 // it would probably be a good idea to bind enter to restore_trash_file ?
                 CmdResult::DisplayError("can't open a file from the trash".to_string())
@@ -588,16 +610,18 @@ impl PanelState for TrashState {
             Internal::panel_left_no_open => CmdResult::HandleInApp(Internal::panel_left_no_open),
             Internal::panel_right_no_open => CmdResult::HandleInApp(Internal::panel_right_no_open),
             Internal::page_down => {
-                if !self.try_scroll(ScrollCommand::Pages(1)) {
-                    self.selection_idx = Some(self.count() - 1);
+                if self.try_scroll(ScrollCommand::Pages(1)) {
+                    CmdResult::Keep
+                } else {
+                    self.select_last()
                 }
-                CmdResult::Keep
             }
             Internal::page_up => {
-                if !self.try_scroll(ScrollCommand::Pages(-1)) {
-                    self.selection_idx = Some(0);
+                if self.try_scroll(ScrollCommand::Pages(-1)) {
+                    CmdResult::Keep
+                } else {
+                    self.select_first()
                 }
-                CmdResult::Keep
             }
             open_leave => CmdResult::PopStateAndReapply,
             _ => self.on_internal_generic(

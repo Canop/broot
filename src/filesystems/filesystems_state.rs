@@ -111,10 +111,14 @@ impl FilesystemState {
     ) -> bool {
         let old_scroll = self.scroll;
         self.scroll = cmd.apply(self.scroll, self.count(), self.page_height);
-        if self.selection_idx < self.scroll {
-            self.selection_idx = self.scroll;
-        } else if self.selection_idx >= self.scroll + self.page_height {
-            self.selection_idx = self.scroll + self.page_height - 1;
+        let sel = match self.filtered.as_mut() {
+            Some(f) => &mut f.selection_idx,
+            None => &mut self.selection_idx,
+        };
+        if *sel < self.scroll {
+            *sel = self.scroll;
+        } else if *sel >= self.scroll + self.page_height {
+            *sel = self.scroll + self.page_height - 1;
         }
         self.scroll != old_scroll
     }
@@ -129,17 +133,49 @@ impl FilesystemState {
     ) -> CmdResult {
         let count = get_arg(input_invocation, internal_exec, 1);
         let dir = dir * count;
-        if let Some(f) = self.filtered.as_mut() {
+        let idx = if let Some(f) = self.filtered.as_mut() {
             f.selection_idx = move_sel(f.selection_idx, f.mounts.len(), dir, cycle);
+            f.selection_idx
         } else {
             self.selection_idx = move_sel(self.selection_idx, self.mounts.len().get(), dir, cycle);
-        }
-        if self.selection_idx < self.scroll {
-            self.scroll = self.selection_idx;
-        } else if self.selection_idx >= self.scroll + self.page_height {
-            self.scroll = self.selection_idx + 1 - self.page_height;
-        }
+            self.selection_idx
+        };
+        self.show_idx(idx);
         CmdResult::Keep
+    }
+
+    fn select_first(&mut self) -> CmdResult {
+        if let Some(f) = self.filtered.as_mut() {
+            f.selection_idx = 0;
+        } else {
+            self.selection_idx = 0;
+        }
+        self.scroll = 0;
+        CmdResult::Keep
+    }
+
+    fn select_last(&mut self) -> CmdResult {
+        let idx = if let Some(f) = self.filtered.as_mut() {
+            f.selection_idx = f.mounts.len().saturating_sub(1);
+            f.selection_idx
+        } else {
+            self.selection_idx = self.mounts.len().get() - 1;
+            self.selection_idx
+        };
+        self.show_idx(idx);
+        CmdResult::Keep
+    }
+
+    /// adjust the scroll to make the line at idx visible
+    fn show_idx(
+        &mut self,
+        idx: usize,
+    ) {
+        if idx < self.scroll {
+            self.scroll = idx;
+        } else if idx >= self.scroll + self.page_height {
+            self.scroll = idx + 1 - self.page_height;
+        }
     }
 
     fn no_opt_selected_path(&self) -> &Path {
@@ -578,6 +614,8 @@ impl PanelState for FilesystemState {
             Internal::line_up_no_cycle => {
                 self.move_line(internal_exec, input_invocation, -1, false)
             }
+            Internal::select_first => self.select_first(),
+            Internal::select_last => self.select_last(),
             Internal::open_stay => {
                 let in_new_panel = input_invocation
                     .map(|inv| inv.bang)
@@ -634,16 +672,18 @@ impl PanelState for FilesystemState {
             }
             Internal::panel_right_no_open => CmdResult::HandleInApp(Internal::panel_right_no_open),
             Internal::page_down => {
-                if !self.try_scroll(ScrollCommand::Pages(1)) {
-                    self.selection_idx = self.count() - 1;
+                if self.try_scroll(ScrollCommand::Pages(1)) {
+                    CmdResult::Keep
+                } else {
+                    self.select_last()
                 }
-                CmdResult::Keep
             }
             Internal::page_up => {
-                if !self.try_scroll(ScrollCommand::Pages(-1)) {
-                    self.selection_idx = 0;
+                if self.try_scroll(ScrollCommand::Pages(-1)) {
+                    CmdResult::Keep
+                } else {
+                    self.select_first()
                 }
-                CmdResult::Keep
             }
             open_leave => CmdResult::PopStateAndReapply,
             _ => self.on_internal_generic(

@@ -231,7 +231,8 @@ impl PanelState for HelpState {
             }
             help => CmdResult::Keep,
             line_down | line_down_no_cycle => {
-                self.scroll += get_arg(input_invocation, internal_exec, 1);
+                let dy = get_arg(input_invocation, internal_exec, 1);
+                self.scroll = self.scroll.saturating_add(dy);
                 CmdResult::Keep
             }
             line_up | line_up_no_cycle => {
@@ -249,7 +250,7 @@ impl PanelState for HelpState {
             // FIXME check we can't use the generic one
             open_leave => CmdResult::from(Launchable::opener(Conf::default_location())),
             page_down => {
-                self.scroll += self.text_area.height as usize;
+                self.scroll = self.scroll.saturating_add(self.text_area.height as usize);
                 CmdResult::Keep
             }
             page_up => {
@@ -259,6 +260,14 @@ impl PanelState for HelpState {
                 } else {
                     0
                 };
+                CmdResult::Keep
+            }
+            select_first => {
+                self.scroll = 0;
+                CmdResult::Keep
+            }
+            select_last => {
+                self.scroll = usize::MAX; // clamped by set_scroll on display
                 CmdResult::Keep
             }
             _ => self.on_internal_generic(

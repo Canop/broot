@@ -132,15 +132,19 @@ impl StageState {
         cycle: bool,
     ) -> CmdResult {
         self.filtered_stage.move_selection(dy, cycle);
+        self.make_selection_visible();
+        CmdResult::Keep
+    }
+
+    fn make_selection_visible(&mut self) {
         if let Some(sel) = self.filtered_stage.selection() {
             if sel < self.scroll + 5 {
-                self.scroll = (sel as i32 - 5).max(0) as usize;
-            } else if sel > self.scroll + self.page_height - 5 {
-                self.scroll =
-                    (sel + 5 - self.page_height).min(self.filtered_stage.len() - self.page_height);
+                self.scroll = sel.saturating_sub(5);
+            } else if sel + 5 > self.scroll + self.page_height {
+                self.scroll = (sel + 5 - self.page_height)
+                    .min(self.filtered_stage.len().saturating_sub(self.page_height));
             }
         }
-        CmdResult::Keep
     }
 }
 
@@ -440,6 +444,16 @@ impl PanelState for StageState {
             Internal::line_up_no_cycle => {
                 let count = get_arg(input_invocation, internal_exec, 1);
                 self.move_selection(-count, false)
+            }
+            Internal::select_first => {
+                self.filtered_stage.select_first();
+                self.make_selection_visible();
+                CmdResult::Keep
+            }
+            Internal::select_last => {
+                self.filtered_stage.select_last();
+                self.make_selection_visible();
+                CmdResult::Keep
             }
             Internal::page_down => {
                 self.try_scroll(ScrollCommand::Pages(1));
