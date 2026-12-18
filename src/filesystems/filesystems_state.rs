@@ -171,6 +171,9 @@ impl FilesystemState {
         &mut self,
         idx: usize,
     ) {
+        if self.page_height == 0 {
+            return;
+        }
         if idx < self.scroll {
             self.scroll = idx;
         } else if idx >= self.scroll + self.page_height {
@@ -178,8 +181,30 @@ impl FilesystemState {
         }
     }
 
+    fn selected_mount(&self) -> &Mount {
+        if let Some(f) = &self.filtered {
+            if let Some(m) = f.mounts.get(f.selection_idx) {
+                return m;
+            }
+        }
+        &self.mounts[self.selection_idx]
+    }
+
+    /// Copy the filtered selection back to the unfiltered list
+    fn sync_selection(&mut self) {
+        if let Some(f) = &self.filtered {
+            if let Some(m) = f.mounts.get(f.selection_idx) {
+                self.selection_idx = self
+                    .mounts
+                    .iter()
+                    .position(|o| o.info.id == m.info.id)
+                    .unwrap_or(self.selection_idx);
+            }
+        }
+    }
+
     fn no_opt_selected_path(&self) -> &Path {
-        &self.mounts[self.selection_idx].info.mount_point
+        &self.selected_mount().info.mount_point
     }
 
     fn no_opt_selection(&self) -> Selection<'_> {
@@ -240,6 +265,7 @@ impl PanelState for FilesystemState {
         _app_state: &AppState,
         _con: &AppContext,
     ) -> Result<CmdResult, ProgramError> {
+        self.sync_selection();
         if pattern.is_none() {
             self.filtered = None;
         } else {
@@ -271,6 +297,12 @@ impl PanelState for FilesystemState {
                 selection_idx,
             });
         }
+        let idx = self
+            .filtered
+            .as_ref()
+            .map_or(self.selection_idx, |f| f.selection_idx);
+        self.scroll = self.scroll.min(self.count().saturating_sub(1));
+        self.show_idx(idx);
         Ok(CmdResult::Keep)
     }
 
@@ -593,14 +625,9 @@ impl PanelState for FilesystemState {
         use Internal::*;
         Ok(match internal_exec.internal {
             Internal::back => {
-                if let Some(f) = self.filtered.take() {
-                    if !f.mounts.is_empty() {
-                        self.selection_idx = self
-                            .mounts
-                            .iter()
-                            .position(|m| m.info.id == f.mounts[f.selection_idx].info.id)
-                            .unwrap(); // all filtered mounts come from self.mounts
-                    }
+                if self.filtered.is_some() {
+                    self.sync_selection();
+                    self.filtered = None;
                     CmdResult::Keep
                 } else {
                     CmdResult::PopState
@@ -707,9 +734,11 @@ impl PanelState for FilesystemState {
     ) -> Result<CmdResult, ProgramError> {
         if y >= 2 {
             let y = y as usize - 2 + self.scroll;
-            let len: usize = self.mounts.len().into();
-            if y < len {
-                self.selection_idx = y;
+            if y < self.count() {
+                match self.filtered.as_mut() {
+                    Some(f) => f.selection_idx = y,
+                    None => self.selection_idx = y,
+                }
             }
         }
         Ok(CmdResult::Keep)

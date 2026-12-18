@@ -8,6 +8,7 @@
 - closing the preview, or refreshing, no longer scrolls the tree - Fix #1236
 - `select_first` and `select_last` work in the staging area, trash, filesystems and help panels - Fix #1237
 - fix a crash on page down in an empty trash
+- fix the filesystems panel acting on the wrong mount when filtered - Fix #1238
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12
