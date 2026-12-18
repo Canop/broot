@@ -34,20 +34,17 @@ use {
     },
 };
 
-struct FilteredContent {
-    pattern: Pattern,
-    mounts: Vec<Mount>, // may be empty
-    selection_idx: usize,
-}
-
 /// an application state showing the currently mounted filesystems
 pub struct FilesystemState {
     mounts: NonEmptyVec<Mount>,
-    selection_idx: usize,
-    scroll: usize,
-    page_height: usize,
+    pattern: Pattern,
+    /// indices in mounts of the displayed mounts
+    visible: Vec<usize>,
+    /// its selection is an index in visible
+    viewport: Viewport,
+    /// index in mounts of the selection when the filtering started
+    unfiltered_selection: Option<usize>,
     tree_options: TreeOptions,
-    filtered: Option<FilteredContent>,
     mode: Mode,
 }
 
@@ -89,38 +86,77 @@ impl FilesystemState {
                 mounts.iter().position(|m| m.info.dev == device_id)
             })
             .unwrap_or(0);
+        let visible: Vec<usize> = (0..mounts.len().get()).collect();
+        let mut viewport = Viewport::default();
+        viewport.set_selection(Some(selection_idx), &UnwrappedRows(visible.len()));
         Ok(FilesystemState {
             mounts,
-            selection_idx,
-            scroll: 0,
-            page_height: 0,
+            pattern: Pattern::None,
+            visible,
+            viewport,
+            unfiltered_selection: None,
             tree_options,
-            filtered: None,
             mode: con.initial_mode(),
         })
     }
-    pub fn count(&self) -> usize {
-        self.filtered
-            .as_ref()
-            .map(|f| f.mounts.len())
-            .unwrap_or_else(|| self.mounts.len().into())
+
+    fn rows(&self) -> UnwrappedRows {
+        UnwrappedRows(self.visible.len())
     }
-    pub fn try_scroll(
+
+    /// Return the best score of the mount's displayed fields, if one matches
+    fn score_of(
+        pattern: &Pattern,
+        mount: &Mount,
+    ) -> Option<i32> {
+        [
+            pattern.score_of_string(&mount.info.fs),
+            mount
+                .disk
+                .as_ref()
+                .and_then(|d| pattern.score_of_string(d.disk_type())),
+            pattern.score_of_string(&mount.info.fs_type),
+            pattern.score_of_string(&mount.info.mount_point.to_string_lossy()),
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+    }
+
+    /// Filter the mounts, selecting the best match, or keeping the
+    /// selected mount when the pattern is empty (falling back to the
+    /// one selected before filtering)
+    fn set_pattern(
         &mut self,
-        cmd: ScrollCommand,
-    ) -> bool {
-        let old_scroll = self.scroll;
-        self.scroll = cmd.apply(self.scroll, self.count(), self.page_height);
-        let sel = match self.filtered.as_mut() {
-            Some(f) => &mut f.selection_idx,
-            None => &mut self.selection_idx,
-        };
-        if *sel < self.scroll {
-            *sel = self.scroll;
-        } else if *sel >= self.scroll + self.page_height {
-            *sel = self.scroll + self.page_height - 1;
+        pattern: Pattern,
+    ) {
+        let selected = self
+            .viewport
+            .selection()
+            .and_then(|i| self.visible.get(i).copied());
+        if self.pattern.is_empty() && !pattern.is_empty() {
+            self.unfiltered_selection = selected;
         }
-        self.scroll != old_scroll
+        self.visible.clear();
+        let mut selection = None;
+        if pattern.is_empty() {
+            self.visible.extend(0..self.mounts.len().get());
+            selection = selected.or(self.unfiltered_selection);
+        } else {
+            let mut best_score = None;
+            for (idx, mount) in self.mounts.iter().enumerate() {
+                if let Some(score) = Self::score_of(&pattern, mount) {
+                    if best_score.is_none_or(|best| score > best) {
+                        best_score = Some(score);
+                        selection = Some(self.visible.len());
+                    }
+                    self.visible.push(idx);
+                }
+            }
+        }
+        self.pattern = pattern;
+        let rows = self.rows();
+        self.viewport.set_selection(selection, &rows);
     }
 
     /// change the selection
@@ -132,83 +168,36 @@ impl FilesystemState {
         cycle: bool,
     ) -> CmdResult {
         let count = get_arg(input_invocation, internal_exec, 1);
-        let dir = dir * count;
-        let idx = if let Some(f) = self.filtered.as_mut() {
-            f.selection_idx = move_sel(f.selection_idx, f.mounts.len(), dir, cycle);
-            f.selection_idx
-        } else {
-            self.selection_idx = move_sel(self.selection_idx, self.mounts.len().get(), dir, cycle);
-            self.selection_idx
-        };
-        self.show_idx(idx);
+        let rows = self.rows();
+        self.viewport.move_selection(dir * count, cycle, &rows);
         CmdResult::Keep
     }
 
     fn select_first(&mut self) -> CmdResult {
-        if let Some(f) = self.filtered.as_mut() {
-            f.selection_idx = 0;
-        } else {
-            self.selection_idx = 0;
-        }
-        self.scroll = 0;
+        let rows = self.rows();
+        self.viewport.select_first(&rows);
         CmdResult::Keep
     }
 
     fn select_last(&mut self) -> CmdResult {
-        let idx = if let Some(f) = self.filtered.as_mut() {
-            f.selection_idx = f.mounts.len().saturating_sub(1);
-            f.selection_idx
-        } else {
-            self.selection_idx = self.mounts.len().get() - 1;
-            self.selection_idx
-        };
-        self.show_idx(idx);
+        let rows = self.rows();
+        self.viewport.select_last(&rows);
         CmdResult::Keep
     }
 
-    /// adjust the scroll to make the line at idx visible
-    fn show_idx(
+    fn try_scroll(
         &mut self,
-        idx: usize,
-    ) {
-        if self.page_height == 0 {
-            return;
-        }
-        if idx < self.scroll {
-            self.scroll = idx;
-        } else if idx >= self.scroll + self.page_height {
-            self.scroll = idx + 1 - self.page_height;
-        }
+        cmd: ScrollCommand,
+    ) -> bool {
+        let rows = self.rows();
+        self.viewport.try_scroll(cmd, &rows)
     }
 
-    fn selected_mount(&self) -> &Mount {
-        if let Some(f) = &self.filtered {
-            if let Some(m) = f.mounts.get(f.selection_idx) {
-                return m;
-            }
-        }
-        &self.mounts[self.selection_idx]
-    }
-
-    /// Copy the filtered selection back to the unfiltered list
-    fn sync_selection(&mut self) {
-        if let Some(f) = &self.filtered {
-            if let Some(m) = f.mounts.get(f.selection_idx) {
-                self.selection_idx = self
-                    .mounts
-                    .iter()
-                    .position(|o| o.info.id == m.info.id)
-                    .unwrap_or(self.selection_idx);
-            }
-        }
-    }
-
-    fn no_opt_selected_path(&self) -> &Path {
-        &self.selected_mount().info.mount_point
-    }
-
-    fn no_opt_selection(&self) -> Selection<'_> {
-        Selection::new(self.no_opt_selected_path(), SelectionType::Directory)
+    fn selected_mount(&self) -> Option<&Mount> {
+        self.viewport
+            .selection()
+            .and_then(|i| self.visible.get(i))
+            .map(|&i| &self.mounts[i])
     }
 }
 
@@ -229,7 +218,7 @@ impl PanelState for FilesystemState {
     }
 
     fn selected_path(&self) -> Option<&Path> {
-        Some(self.no_opt_selected_path())
+        self.selected_mount().map(|m| m.info.mount_point.as_path())
     }
 
     fn tree_options(&self) -> TreeOptions {
@@ -248,7 +237,8 @@ impl PanelState for FilesystemState {
     }
 
     fn selection(&self) -> Option<Selection<'_>> {
-        Some(self.no_opt_selection())
+        self.selected_path()
+            .map(|path| Selection::new(path, SelectionType::Directory))
     }
 
     fn refresh(
@@ -265,44 +255,7 @@ impl PanelState for FilesystemState {
         _app_state: &AppState,
         _con: &AppContext,
     ) -> Result<CmdResult, ProgramError> {
-        self.sync_selection();
-        if pattern.is_none() {
-            self.filtered = None;
-        } else {
-            let mut selection_idx = 0;
-            let mut mounts = Vec::new();
-            let pattern = pattern.pattern;
-            for (idx, mount) in self.mounts.iter().enumerate() {
-                if pattern.score_of_string(&mount.info.fs).is_none()
-                    && mount
-                        .disk
-                        .as_ref()
-                        .and_then(|d| pattern.score_of_string(d.disk_type()))
-                        .is_none()
-                    && pattern.score_of_string(&mount.info.fs_type).is_none()
-                    && pattern
-                        .score_of_string(&mount.info.mount_point.to_string_lossy())
-                        .is_none()
-                {
-                    continue;
-                }
-                if idx <= self.selection_idx {
-                    selection_idx = mounts.len();
-                }
-                mounts.push(mount.clone());
-            }
-            self.filtered = Some(FilteredContent {
-                pattern,
-                mounts,
-                selection_idx,
-            });
-        }
-        let idx = self
-            .filtered
-            .as_ref()
-            .map_or(self.selection_idx, |f| f.selection_idx);
-        self.scroll = self.scroll.min(self.count().saturating_sub(1));
-        self.show_idx(idx);
+        self.set_pattern(pattern.pattern);
         Ok(CmdResult::Keep)
     }
 
@@ -313,13 +266,15 @@ impl PanelState for FilesystemState {
     ) -> Result<(), ProgramError> {
         let area = &disc.state_area;
         let con = &disc.con;
-        self.page_height = area.height as usize - 2;
-        let (mounts, selection_idx) = if let Some(filtered) = &self.filtered {
-            (filtered.mounts.as_slice(), filtered.selection_idx)
-        } else {
-            (self.mounts.as_slice(), self.selection_idx)
-        };
-        let scrollbar = area.scrollbar(self.scroll, mounts.len());
+        let rows = self.rows();
+        self.viewport.set_layout(
+            area.height as usize - 2,
+            area.width as usize,
+            Overflow::NoWrap,
+            &rows,
+        );
+        let scrollbar = self.viewport.scrollbar(area, &rows);
+        let mounts: Vec<&Mount> = self.visible.iter().map(|&i| &self.mounts[i]).collect();
         //- style preparation
         let styles = &disc.panel_skin.styles;
         let selection_bg = styles
@@ -458,10 +413,10 @@ impl PanelState for FilesystemState {
         )?;
         cw.fill(border_style, &BRANCH_FILLING)?;
         //- content
-        let mut idx = self.scroll;
+        let mut idx = self.viewport.scroll().line;
         for y in 2..area.height {
             w.queue(cursor::MoveTo(area.left, y + area.top))?;
-            let selected = selection_idx == idx;
+            let selected = self.viewport.is_selected(idx);
             let mut cw = CropWriter::new(w, width - 1); // -1 for scrollbar
             let txt_style = if selected {
                 &styles.selected_line
@@ -486,9 +441,7 @@ impl PanelState for FilesystemState {
                 let s = &mount.info.fs;
                 let sanitized = sanitize_display_name(s.as_str());
                 let mut matched_string = MatchedString::new(
-                    self.filtered
-                        .as_ref()
-                        .and_then(|f| f.pattern.search_string(s)),
+                    self.pattern.search_string(s),
                     &sanitized,
                     txt_style,
                     match_style,
@@ -501,9 +454,7 @@ impl PanelState for FilesystemState {
                     if let Some(disk) = mount.disk.as_ref() {
                         let s = disk.disk_type();
                         let mut matched_string = MatchedString::new(
-                            self.filtered
-                                .as_ref()
-                                .and_then(|f| f.pattern.search_string(s)),
+                            self.pattern.search_string(s),
                             s,
                             txt_style,
                             match_style,
@@ -519,9 +470,7 @@ impl PanelState for FilesystemState {
                 if e_type {
                     let s = &mount.info.fs_type;
                     let mut matched_string = MatchedString::new(
-                        self.filtered
-                            .as_ref()
-                            .and_then(|f| f.pattern.search_string(s)),
+                        self.pattern.search_string(s),
                         s,
                         txt_style,
                         match_style,
@@ -589,9 +538,7 @@ impl PanelState for FilesystemState {
                 let s = &mount.info.mount_point.to_string_lossy();
                 let sanitized = sanitize_display_name(s.as_ref());
                 let matched_string = MatchedString::new(
-                    self.filtered
-                        .as_ref()
-                        .and_then(|f| f.pattern.search_string(s)),
+                    self.pattern.search_string(s),
                     &sanitized,
                     txt_style,
                     match_style,
@@ -625,9 +572,8 @@ impl PanelState for FilesystemState {
         use Internal::*;
         Ok(match internal_exec.internal {
             Internal::back => {
-                if self.filtered.is_some() {
-                    self.sync_selection();
-                    self.filtered = None;
+                if self.pattern.is_some() {
+                    self.set_pattern(Pattern::None);
                     CmdResult::Keep
                 } else {
                     CmdResult::PopState
@@ -644,6 +590,10 @@ impl PanelState for FilesystemState {
             Internal::select_first => self.select_first(),
             Internal::select_last => self.select_last(),
             Internal::open_stay => {
+                let Some(path) = self.selected_path() else {
+                    return Ok(CmdResult::error("no selected filesystem"));
+                };
+                let path = path.to_path_buf();
                 let in_new_panel = input_invocation
                     .map(|inv| inv.bang)
                     .unwrap_or(internal_exec.bang);
@@ -651,23 +601,20 @@ impl PanelState for FilesystemState {
                 let mut tree_options = self.tree_options();
                 tree_options.show_root_fs = true;
                 CmdResult::from_optional_browser_state(
-                    BrowserState::new(
-                        self.no_opt_selected_path().to_path_buf(),
-                        tree_options,
-                        screen,
-                        con,
-                        &dam,
-                    ),
+                    BrowserState::new(path, tree_options, screen, con, &dam),
                     None,
                     in_new_panel,
                 )
             }
             Internal::panel_left => {
                 let areas = &cc.panel.areas;
-                if areas.is_first() && areas.nb_pos < con.max_panels_count {
+                let path = self
+                    .selected_path()
+                    .filter(|_| areas.is_first() && areas.nb_pos < con.max_panels_count);
+                if let Some(path) = path {
                     // we ask for the creation of a panel to the left
                     internal_focus::new_panel_on_path(
-                        self.no_opt_selected_path().to_path_buf(),
+                        path.to_path_buf(),
                         screen,
                         self.tree_options(),
                         PanelPurpose::None,
@@ -682,10 +629,13 @@ impl PanelState for FilesystemState {
             Internal::panel_left_no_open => CmdResult::HandleInApp(Internal::panel_left_no_open),
             Internal::panel_right => {
                 let areas = &cc.panel.areas;
-                if areas.is_last() && areas.nb_pos < con.max_panels_count {
+                let path = self
+                    .selected_path()
+                    .filter(|_| areas.is_last() && areas.nb_pos < con.max_panels_count);
+                if let Some(path) = path {
                     // we ask for the creation of a panel to the right
                     internal_focus::new_panel_on_path(
-                        self.no_opt_selected_path().to_path_buf(),
+                        path.to_path_buf(),
                         screen,
                         self.tree_options(),
                         PanelPurpose::None,
@@ -733,13 +683,8 @@ impl PanelState for FilesystemState {
         _con: &AppContext,
     ) -> Result<CmdResult, ProgramError> {
         if y >= 2 {
-            let y = y as usize - 2 + self.scroll;
-            if y < self.count() {
-                match self.filtered.as_mut() {
-                    Some(f) => f.selection_idx = y,
-                    None => self.selection_idx = y,
-                }
-            }
+            let rows = self.rows();
+            self.viewport.try_select_y(y - 2, &rows);
         }
         Ok(CmdResult::Keep)
     }

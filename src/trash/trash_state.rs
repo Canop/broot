@@ -33,20 +33,17 @@ use {
     unicode_width::UnicodeWidthStr,
 };
 
-struct FilteredContent {
-    pattern: Pattern,
-    items: Vec<TrashItem>,
-    selection_idx: Option<usize>,
-}
-
 /// an application state showing the content of the trash
 pub struct TrashState {
     items: Vec<TrashItem>,
-    selection_idx: Option<usize>,
-    scroll: usize,
-    page_height: usize,
+    pattern: Pattern,
+    /// indices in items of the displayed items
+    visible: Vec<usize>,
+    /// its selection is an index in visible
+    viewport: Viewport,
+    /// id of the selected item when the filtering started
+    unfiltered_selection: Option<OsString>,
     tree_options: TreeOptions,
-    filtered: Option<FilteredContent>,
     mode: Mode,
 }
 
@@ -60,14 +57,14 @@ impl TrashState {
             message: e.to_string(),
         })?;
         sort(&mut items, &tree_options);
-        let selection_idx = None;
+        let visible = (0..items.len()).collect();
         Ok(TrashState {
             items,
-            selection_idx,
-            scroll: 0,
-            page_height: 0,
+            pattern: Pattern::None,
+            visible,
+            viewport: Viewport::default(),
+            unfiltered_selection: None,
             tree_options,
-            filtered: None,
             mode: con.initial_mode(),
         })
     }
@@ -98,52 +95,72 @@ impl TrashState {
             Err(e) => CmdResult::error(e.to_string()),
         }
     }
-    pub fn count(&self) -> usize {
-        self.filtered
-            .as_ref()
-            .map(|f| f.items.len())
-            .unwrap_or_else(|| self.items.len())
+    fn rows(&self) -> UnwrappedRows {
+        UnwrappedRows(self.visible.len())
     }
-    pub fn try_scroll(
+    /// Return the score of the item for the pattern, if it matches
+    fn score_of(
+        pattern: &Pattern,
+        item: &TrashItem,
+    ) -> Option<i32> {
+        let name = item.name.to_str()?;
+        let score = pattern.score_of_string(name).unwrap_or(0)
+            + pattern
+                .score_of_string(&item.original_parent.to_string_lossy())
+                .unwrap_or(0);
+        (score > 0).then_some(score)
+    }
+    /// Recompute the visible items, returning the index in visible
+    /// of the best match, if the pattern isn't empty
+    fn compute_visible(&mut self) -> Option<usize> {
+        self.visible.clear();
+        if self.pattern.is_empty() {
+            self.visible.extend(0..self.items.len());
+            return None;
+        }
+        let mut best_score = 0;
+        let mut best = None;
+        for (idx, item) in self.items.iter().enumerate() {
+            if let Some(score) = Self::score_of(&self.pattern, item) {
+                if score > best_score {
+                    best_score = score;
+                    best = Some(self.visible.len());
+                }
+                self.visible.push(idx);
+            }
+        }
+        best
+    }
+    /// Filter the items, selecting the best match, or keeping the
+    /// selected item when the pattern is empty (falling back to the
+    /// one selected before filtering)
+    fn set_pattern(
+        &mut self,
+        pattern: Pattern,
+    ) {
+        let selected = self.selected_item_idx();
+        if self.pattern.is_empty() && !pattern.is_empty() {
+            self.unfiltered_selection = self.selected_item_id();
+        }
+        self.pattern = pattern;
+        let best = self.compute_visible();
+        let selection = if self.pattern.is_empty() {
+            selected.or_else(|| {
+                let id = self.unfiltered_selection.as_ref()?;
+                self.items.iter().position(|i| &i.id == id)
+            })
+        } else {
+            best
+        };
+        let rows = self.rows();
+        self.viewport.set_selection(selection, &rows);
+    }
+    fn try_scroll(
         &mut self,
         cmd: ScrollCommand,
     ) -> bool {
-        let old_scroll = self.scroll;
-        self.scroll = cmd.apply(self.scroll, self.count(), self.page_height);
-        // move selection to an item in view
-        if let Some(f) = self.filtered.as_mut() {
-            if let Some(idx) = f.selection_idx {
-                if idx < self.scroll {
-                    f.selection_idx = Some(self.scroll);
-                } else if idx >= self.scroll + self.page_height {
-                    f.selection_idx = Some(self.scroll + self.page_height - 1);
-                }
-            }
-        } else {
-            if let Some(idx) = self.selection_idx {
-                if idx < self.scroll {
-                    self.selection_idx = Some(self.scroll);
-                } else if idx >= self.scroll + self.page_height {
-                    self.selection_idx = Some(self.scroll + self.page_height - 1);
-                }
-            }
-        }
-        self.scroll != old_scroll
-    }
-    /// If there's a selection, adjust the scroll to make it visible
-    pub fn show_selection(&mut self) {
-        let selection_idx = if let Some(f) = self.filtered.as_ref() {
-            f.selection_idx
-        } else {
-            self.selection_idx
-        };
-        if let Some(idx) = selection_idx {
-            if idx < self.scroll {
-                self.scroll = idx;
-            } else if idx >= self.scroll + self.page_height {
-                self.scroll = idx - self.page_height + 1;
-            }
-        }
+        let rows = self.rows();
+        self.viewport.try_scroll(cmd, &rows)
     }
 
     /// change the selection
@@ -154,64 +171,35 @@ impl TrashState {
         dir: i32, // -1 for up, 1 for down
         cycle: bool,
     ) -> CmdResult {
+        if dir < 0 && self.viewport.selection().is_none() {
+            return self.select_last();
+        }
         let count = get_arg(input_invocation, internal_exec, 1);
-        let dec = dir * count;
-        let selection_idx;
-        if let Some(f) = self.filtered.as_mut() {
-            selection_idx = if let Some(idx) = f.selection_idx {
-                Some(move_sel(idx, f.items.len(), dec, cycle))
-            } else if !f.items.is_empty() {
-                Some(if dec > 0 { 0 } else { f.items.len() - 1 })
-            } else {
-                None
-            };
-            f.selection_idx = selection_idx;
-        } else {
-            selection_idx = if let Some(idx) = self.selection_idx {
-                Some(move_sel(idx, self.items.len(), dec, cycle))
-            } else if !self.items.is_empty() {
-                Some(if dec > 0 { 0 } else { self.items.len() - 1 })
-            } else {
-                None
-            };
-            self.selection_idx = selection_idx;
-        }
-        if let Some(selection_idx) = selection_idx {
-            if selection_idx < self.scroll {
-                self.scroll = selection_idx;
-            } else if selection_idx >= self.scroll + self.page_height {
-                self.scroll = selection_idx + 1 - self.page_height;
-            }
-        }
+        let rows = self.rows();
+        self.viewport.move_selection(dir * count, cycle, &rows);
         CmdResult::Keep
     }
 
     fn select_first(&mut self) -> CmdResult {
-        if let Some(f) = self.filtered.as_mut() {
-            f.selection_idx = (!f.items.is_empty()).then_some(0);
-        } else {
-            self.selection_idx = (!self.items.is_empty()).then_some(0);
-        }
-        self.scroll = 0;
+        let rows = self.rows();
+        self.viewport.select_first(&rows);
         CmdResult::Keep
     }
 
     fn select_last(&mut self) -> CmdResult {
-        if let Some(f) = self.filtered.as_mut() {
-            f.selection_idx = f.items.len().checked_sub(1);
-        } else {
-            self.selection_idx = self.items.len().checked_sub(1);
-        }
-        self.show_selection();
+        let rows = self.rows();
+        self.viewport.select_last(&rows);
         CmdResult::Keep
     }
 
+    /// Return the index in items of the selected item
+    fn selected_item_idx(&self) -> Option<usize> {
+        self.viewport
+            .selection()
+            .and_then(|i| self.visible.get(i).copied())
+    }
     fn selected_item(&self) -> Option<&TrashItem> {
-        if let Some(f) = self.filtered.as_ref() {
-            f.selection_idx.map(|idx| &f.items[idx])
-        } else {
-            self.selection_idx.map(|idx| &self.items[idx])
-        }
+        self.selected_item_idx().map(|i| &self.items[i])
     }
     fn selected_item_id(&self) -> Option<OsString> {
         self.selected_item().map(|i| i.id.clone())
@@ -220,35 +208,24 @@ impl TrashState {
         &mut self,
         id: Option<&OsString>,
     ) {
-        self.selection_idx = id.and_then(|id| self.items.iter().position(|i| &i.id == id));
+        let selection = id
+            .and_then(|id| self.items.iter().position(|i| &i.id == id))
+            .and_then(|idx| self.visible.iter().position(|&i| i == idx));
+        let rows = self.rows();
+        self.viewport.set_selection(selection, &rows);
     }
 
+    /// Remove the selected item from the list, keeping the selection
+    /// at the same position
     fn take_selected_item(&mut self) -> Option<TrashItem> {
-        if let Some(f) = self.filtered.as_mut() {
-            if let Some(idx) = f.selection_idx {
-                let item = f.items.remove(idx);
-                if f.items.is_empty() {
-                    f.selection_idx = None;
-                } else if idx == f.items.len() {
-                    f.selection_idx = Some(idx - 1);
-                }
-                Some(item)
-            } else {
-                None
-            }
-        } else {
-            if let Some(idx) = self.selection_idx {
-                let item = self.items.remove(idx);
-                if self.items.is_empty() {
-                    self.selection_idx = None;
-                } else if idx == self.items.len() {
-                    self.selection_idx = Some(idx - 1);
-                }
-                Some(item)
-            } else {
-                None
-            }
-        }
+        let sel = self.viewport.selection()?;
+        let idx = *self.visible.get(sel)?;
+        let item = self.items.remove(idx);
+        self.compute_visible();
+        let selection = self.visible.len().checked_sub(1).map(|last| sel.min(last));
+        let rows = self.rows();
+        self.viewport.set_selection(selection, &rows);
+        Some(item)
     }
 }
 
@@ -306,7 +283,7 @@ impl PanelState for TrashState {
         if let Ok(mut items) = trash::os_limited::list() {
             sort(&mut items, &self.tree_options);
             self.items = items;
-            self.scroll = 0;
+            self.compute_visible();
             self.select_item_by_id(old_selection.as_ref());
         }
         Command::empty()
@@ -318,40 +295,7 @@ impl PanelState for TrashState {
         _app_state: &AppState,
         _con: &AppContext,
     ) -> Result<CmdResult, ProgramError> {
-        if pattern.is_none() {
-            if let Some(f) = self.filtered.take() {
-                if let Some(idx) = f.selection_idx {
-                    self.selection_idx = self.items.iter().position(|m| m.id == f.items[idx].id);
-                }
-            }
-        } else {
-            let pattern = pattern.pattern;
-            let mut best_score = 0;
-            let mut selection_idx = None;
-            let mut items = Vec::new();
-            for item in &self.items {
-                let Some(name) = item.name.to_str() else {
-                    continue;
-                };
-                let score = pattern.score_of_string(name).unwrap_or(0)
-                    + pattern
-                        .score_of_string(&item.original_parent.to_string_lossy())
-                        .unwrap_or(0);
-                if score > 0 {
-                    items.push(item.clone());
-                    if score > best_score {
-                        best_score = score;
-                        selection_idx = Some(items.len() - 1);
-                    }
-                }
-            }
-            self.filtered = Some(FilteredContent {
-                pattern,
-                items,
-                selection_idx,
-            });
-        }
-        self.show_selection();
+        self.set_pattern(pattern.pattern);
         Ok(CmdResult::Keep)
     }
 
@@ -362,13 +306,15 @@ impl PanelState for TrashState {
     ) -> Result<(), ProgramError> {
         let area = &disc.state_area;
         let con = &disc.con;
-        self.page_height = area.height as usize - 2;
-        let (items, selection_idx) = if let Some(filtered) = &self.filtered {
-            (filtered.items.as_slice(), filtered.selection_idx)
-        } else {
-            (self.items.as_slice(), self.selection_idx)
-        };
-        let scrollbar = area.scrollbar(self.scroll, items.len());
+        let rows = self.rows();
+        self.viewport.set_layout(
+            area.height as usize - 2,
+            area.width as usize,
+            Overflow::NoWrap,
+            &rows,
+        );
+        let scrollbar = self.viewport.scrollbar(area, &rows);
+        let items: Vec<&TrashItem> = self.visible.iter().map(|&i| &self.items[i]).collect();
         //- style preparation
         let styles = &disc.panel_skin.styles;
         let selection_bg = styles
@@ -389,7 +335,7 @@ impl PanelState for TrashState {
             width
         };
 
-        let cols = get_cols(items, available_width, &self.tree_options);
+        let cols = get_cols(&items, available_width, &self.tree_options);
         let first_col_width = cols.iter().filter_map(|c| c.size()).next().unwrap_or(0);
 
         //- titles
@@ -439,10 +385,10 @@ impl PanelState for TrashState {
         cw.fill(border_style, &BRANCH_FILLING)?;
 
         //- content
-        let mut idx = self.scroll;
+        let mut idx = self.viewport.scroll().line;
         for y in 2..area.height {
             w.queue(cursor::MoveTo(area.left, y + area.top))?;
-            let selected = selection_idx == Some(idx);
+            let selected = self.viewport.is_selected(idx);
             let mut cw = CropWriter::new(w, width - 1); // -1 for scrollbar
             let txt_style = if selected {
                 &styles.selected_line
@@ -488,9 +434,7 @@ impl PanelState for TrashState {
                         style
                     };
                     let mut matched_string = MatchedString::new(
-                        self.filtered
-                            .as_ref()
-                            .and_then(|f| f.pattern.search_string(&value)),
+                        self.pattern.search_string(&value),
                         &value,
                         style,
                         match_style,
@@ -569,7 +513,7 @@ impl PanelState for TrashState {
                             let path = item.original_path();
                             self.take_selected_item();
                             CmdResult::Message(format!(
-                                "File *{}* restored",
+                                "File *{}* deleted",
                                 path.to_string_lossy(),
                             ))
                         }
@@ -582,12 +526,8 @@ impl PanelState for TrashState {
                 }
             }
             Internal::back => {
-                if let Some(f) = self.filtered.take() {
-                    if let Some(idx) = f.selection_idx {
-                        self.selection_idx =
-                            self.items.iter().position(|m| m.id == f.items[idx].id);
-                    }
-                    self.show_selection();
+                if self.pattern.is_some() {
+                    self.set_pattern(Pattern::None);
                     CmdResult::Keep
                 } else {
                     CmdResult::PopState
@@ -644,11 +584,8 @@ impl PanelState for TrashState {
         _con: &AppContext,
     ) -> Result<CmdResult, ProgramError> {
         if y >= 2 {
-            let y = y as usize - 2 + self.scroll;
-            let len: usize = self.items.len();
-            if y < len {
-                self.selection_idx = Some(y);
-            }
+            let rows = self.rows();
+            self.viewport.try_select_y(y - 2, &rows);
         }
         Ok(CmdResult::Keep)
     }
