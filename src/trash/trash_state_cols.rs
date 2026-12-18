@@ -86,7 +86,7 @@ impl TrashItemProperty {
     }
     pub fn optimal_width(
         self,
-        items: &[TrashItem],
+        items: &[&TrashItem],
         options: &TreeOptions,
     ) -> usize {
         match self {
@@ -100,7 +100,7 @@ impl TrashItemProperty {
     }
     pub fn column_constraints(
         self,
-        items: &[TrashItem],
+        items: &[&TrashItem],
         options: &TreeOptions,
     ) -> flex_grow::Child<Self> {
         let optimal_width = self.optimal_width(items, options);
@@ -114,7 +114,7 @@ impl TrashItemProperty {
 }
 
 pub fn get_cols(
-    items: &[TrashItem],
+    items: &[&TrashItem],
     available_width: usize,
     tree_options: &TreeOptions,
 ) -> Vec<flex_grow::Child<TrashItemProperty>> {

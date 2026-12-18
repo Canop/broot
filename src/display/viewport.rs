@@ -35,6 +35,28 @@ pub trait Rows {
     ) -> usize;
 }
 
+/// Lines which are never wrapped, given by their count
+pub struct UnwrappedRows(pub usize);
+
+impl Rows for UnwrappedRows {
+    fn len(&self) -> usize {
+        self.0
+    }
+    fn row_count(
+        &self,
+        _idx: usize,
+        _width: usize,
+    ) -> usize {
+        1
+    }
+    fn width_hint(
+        &self,
+        _idx: usize,
+    ) -> usize {
+        1
+    }
+}
+
 /// Scroll and selection state of a view made of lines, some of them
 /// displayed in a page, possibly wrapped.
 ///
@@ -95,6 +117,15 @@ impl Viewport {
         rows: &impl Rows,
     ) {
         self.selection = Some(idx);
+        self.ensure_selection_is_visible(rows);
+    }
+    /// Set or remove the selection, then scroll if needed
+    pub fn set_selection(
+        &mut self,
+        selection: Option<usize>,
+        rows: &impl Rows,
+    ) {
+        self.selection = selection;
         self.ensure_selection_is_visible(rows);
     }
     /// Set the dimensions of the page and whether lines are wrapped,
@@ -408,27 +439,6 @@ pub fn is_thumb(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// lines which are never wrapped
-    struct UnwrappedRows(usize);
-    impl Rows for UnwrappedRows {
-        fn len(&self) -> usize {
-            self.0
-        }
-        fn row_count(
-            &self,
-            _idx: usize,
-            _width: usize,
-        ) -> usize {
-            1
-        }
-        fn width_hint(
-            &self,
-            _idx: usize,
-        ) -> usize {
-            1
-        }
-    }
 
     /// lines given by their width in cells
     struct Widths(Vec<usize>);
