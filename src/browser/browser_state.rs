@@ -4,7 +4,10 @@ use {
         command::*,
         display::*,
         flag::Flag,
-        git,
+        git::{
+            self,
+            TreeGitStatus,
+        },
         path::{self, PathAnchor},
         pattern::*,
         print,
@@ -820,7 +823,7 @@ impl PanelState for BrowserState {
             }
         } else if self.displayed_tree().is_missing_git_status_computation() {
             let root_path = self.displayed_tree().root();
-            let git_status = git::get_tree_status(root_path, dam);
+            let git_status = TreeGitStatus::of_dir(root_path, dam);
             self.displayed_tree_mut().git_status = git_status;
         } else {
             self.displayed_tree_mut()

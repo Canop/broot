@@ -1,9 +1,13 @@
 mod diff;
+mod file_git_status;
+mod file_git_statuses;
+mod git_error;
 mod ignore;
 mod line_marks;
-mod status;
-mod status_computer;
+mod line_stats;
 mod tracked_change;
+mod tree_git_status;
+mod work_tree_comparison;
 
 pub use {
     diff::{
@@ -12,8 +16,10 @@ pub use {
         FileDiff,
         FileDiffContent,
         Hunk,
-        diff_worktree_vs_head,
     },
+    file_git_status::FileGitStatus,
+    file_git_statuses::FileGitStatuses,
+    git_error::GitError,
     ignore::{
         IgnoreChain,
         Ignorer,
@@ -22,15 +28,9 @@ pub use {
         LineMark,
         LineMarks,
     },
-    status::{
-        LineGitStatus,
-        LineStatusComputer,
-        TreeGitStatus,
-    },
-    status_computer::{
-        clear_status_computer_cache,
-        get_tree_status,
-    },
+    line_stats::LineStats,
+    tree_git_status::TreeGitStatus,
+    work_tree_comparison::WorkTreeComparison,
 };
 
 use std::path::{
@@ -39,15 +39,26 @@ use std::path::{
 };
 
 /// Find the git repository containing the given path (a file or a directory)
-pub fn discover(path: &Path) -> Option<gix::Repository> {
-    let dir = if path.is_dir() { path } else { path.parent()? };
-    gix::discover(dir).ok()
+pub fn discover(path: &Path) -> Result<gix::Repository, GitError> {
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent().ok_or(GitError::NotARepository)?
+    };
+    Ok(gix::discover(dir)?)
 }
 
 /// Return the root of the working directory of the git repository
 /// containing the given path, if any
 pub fn workdir(path: &Path) -> Option<PathBuf> {
-    discover(path)?.workdir().map(Path::to_path_buf)
+    match discover(path) {
+        Ok(repo) => repo.workdir().map(Path::to_path_buf),
+        Err(GitError::NotARepository) => None,
+        Err(e) => {
+            warn!("can't open the git repository of {path:?}: {e}");
+            None
+        }
+    }
 }
 
 /// return the closest parent (or self) containing a .git file

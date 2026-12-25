@@ -3,6 +3,7 @@ use crate::net::NetError;
 use {
     crate::{
         conf::ConfError,
+        git::GitError,
         image::SvgError,
         shell_install::ShellInstallError,
         tree_build::TreeBuildError,
@@ -44,8 +45,11 @@ pub enum ProgramError {
         #[from]
         source: ConfError,
     },
-    #[error("Git error: {details}")]
-    Git { details: String },
+    #[error("Git error: {source}")]
+    Git {
+        #[from]
+        source: GitError,
+    },
     #[error("Image error: {details}")]
     ImageError { details: String },
     #[error("Internal error: {details}")]

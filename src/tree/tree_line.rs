@@ -7,7 +7,7 @@ use {
             SelectionType,
         },
         file_sum::FileSum,
-        git::LineGitStatus,
+        git::FileGitStatus,
         tree_build::TreeBuildError,
     },
     lazy_regex::regex_captures,
@@ -80,7 +80,7 @@ pub struct TreeLine {
     pub direct_match: bool,
     pub sum: Option<FileSum>, // None when not measured
     pub metadata: fs::Metadata,
-    pub git_status: Option<LineGitStatus>,
+    pub git_status: Option<FileGitStatus>,
 }
 
 pub struct TreeLineBuilder {

@@ -5,7 +5,7 @@ use {
         command::ScrollCommand,
         display::*,
         git::{
-            LineGitStatus,
+            FileGitStatus,
             LineMarks,
         },
         hex::HexView,
@@ -51,7 +51,7 @@ impl Preview {
     /// mode then doesn't choose the diff, as the matches may be outside the changes.
     pub fn new(
         path: &Path,
-        git_status: Option<LineGitStatus>,
+        git_status: Option<FileGitStatus>,
         pattern: &InputPattern,
         preferred_mode: Option<PreviewMode>,
         con: &AppContext,
@@ -66,7 +66,7 @@ impl Preview {
                 None => {
                     // automatic behavior: diff when the file has git changes
                     // and isn't searched, then image, text, hex
-                    if pattern.is_none() && git_status.is_some_and(LineGitStatus::has_diff) {
+                    if pattern.is_none() && git_status.is_some_and(FileGitStatus::has_diff) {
                         Self::diff(path, con)
                     } else {
                         ImageView::new(path)
@@ -84,7 +84,7 @@ impl Preview {
     pub fn with_mode(
         path: &Path,
         mode: PreviewMode,
-        git_status: Option<LineGitStatus>,
+        git_status: Option<FileGitStatus>,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
         if path.is_file() {
@@ -171,7 +171,7 @@ impl Preview {
     /// A text preview shows the git changes of the lines when the git status has some.
     pub fn unfiltered_text(
         path: &Path,
-        git_status: Option<LineGitStatus>,
+        git_status: Option<FileGitStatus>,
         con: &AppContext,
     ) -> Self {
         let mut preview = Self::unmarked_text(path, con);
@@ -476,14 +476,20 @@ impl Preview {
     }
 }
 
-/// The git marks of the lines of a file, when its git status has changes
+/// Return the git marks of the lines of a file, when its git status has
+/// changes and the diff can be computed
 fn git_marks(
     path: &Path,
-    git_status: Option<LineGitStatus>,
+    git_status: Option<FileGitStatus>,
 ) -> Option<LineMarks> {
-    if git_status.is_some_and(LineGitStatus::has_diff) {
-        LineMarks::of_file(path)
-    } else {
-        None
+    if !git_status.is_some_and(FileGitStatus::has_diff) {
+        return None;
+    }
+    match LineMarks::of_file(path) {
+        Ok(marks) => Some(marks),
+        Err(e) => {
+            warn!("can't compute the git marks of {path:?}: {e}");
+            None
+        }
     }
 }

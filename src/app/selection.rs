@@ -4,7 +4,7 @@ use {
         CmdResult,
     },
     crate::{
-        git::LineGitStatus,
+        git::FileGitStatus,
         launchable::Launchable,
         program_error::ProgramError,
     },
@@ -35,7 +35,7 @@ pub struct Selection<'s> {
     pub stype: SelectionType,
     pub is_exe: bool,
     /// the git status of the file, when displayed
-    pub git_status: Option<LineGitStatus>,
+    pub git_status: Option<FileGitStatus>,
 }
 
 impl<'s> Selection<'s> {
@@ -72,7 +72,7 @@ impl<'s> Selection<'s> {
     }
     pub fn with_git_status(
         mut self,
-        git_status: Option<LineGitStatus>,
+        git_status: Option<FileGitStatus>,
     ) -> Self {
         self.git_status = git_status;
         self

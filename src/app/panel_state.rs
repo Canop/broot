@@ -4,7 +4,7 @@ use {
         command::*,
         display::*,
         flag::Flag,
-        git::LineGitStatus,
+        git::FileGitStatus,
         help::HelpState,
         pattern::*,
         preview::*,
@@ -1119,7 +1119,7 @@ pub trait PanelState {
     fn set_selected(
         &mut self,
         _path: PathBuf,
-        _git_status: Option<LineGitStatus>,
+        _git_status: Option<FileGitStatus>,
         _con: &AppContext,
     ) {
         // this function is useful for preview states

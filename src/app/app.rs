@@ -10,7 +10,7 @@ use {
         conf::Conf,
         display::*,
         file_sum,
-        git,
+        git::TreeGitStatus,
         graphics,
         launchable::Launchable,
         path::closest_dir,
@@ -654,7 +654,7 @@ impl App {
 /// This should be done on Refresh actions and after any external command.
 fn clear_caches() {
     file_sum::clear_cache();
-    git::clear_status_computer_cache();
+    TreeGitStatus::clear_cache();
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     crate::filesystems::clear_cache();
 }

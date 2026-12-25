@@ -10,9 +10,9 @@ use {
     crate::{
         app::AppContext,
         git::{
+            FileGitStatuses,
             IgnoreChain,
             Ignorer,
-            LineStatusComputer,
         },
         path::Directive,
         pattern::Candidate,
@@ -83,7 +83,7 @@ pub struct TreeBuilder<'c> {
     subpath_offset: usize,
     total_search: bool,
     git_ignorer: Ignorer,
-    line_status_computer: Option<LineStatusComputer>,
+    file_git_statuses: Option<FileGitStatuses>,
     con: &'c AppContext,
     pub matches_max: Option<usize>, // optional hard limit
     trim_root: bool,
@@ -101,11 +101,8 @@ impl<'c> TreeBuilder<'c> {
         let subpath_offset = path.components().count();
         let mut git_ignorer = time!(Ignorer::default());
         let root_ignore_chain = git_ignorer.root_chain(&path);
-        let line_status_computer = if options.filter_by_git_status || options.show_git_file_info {
-            time!(
-                "init line_status_computer",
-                LineStatusComputer::from_root(&path),
-            )
+        let file_git_statuses = if options.filter_by_git_status || options.show_git_file_info {
+            time!("read file git statuses", FileGitStatuses::from_root(&path),)
         } else {
             None
         };
@@ -132,7 +129,7 @@ impl<'c> TreeBuilder<'c> {
             subpath_offset,
             total_search: true, // we'll set it to false if we don't look at all children
             git_ignorer,
-            line_status_computer,
+            file_git_statuses,
             con,
             trim_root,
             matches_max: None,
@@ -195,8 +192,8 @@ impl<'c> TreeBuilder<'c> {
                 false
             };
         if has_match && self.options.filter_by_git_status {
-            if let Some(line_status_computer) = &self.line_status_computer {
-                if !line_status_computer.is_interesting(&path) {
+            if let Some(file_git_statuses) = &self.file_git_statuses {
+                if !file_git_statuses.contains(&path) {
                     has_match = false;
                 }
             }
@@ -564,14 +561,14 @@ impl<'c> TreeBuilder<'c> {
             build_report: self.report,
         };
         tree.after_lines_changed();
-        if let Some(computer) = self.line_status_computer {
+        if let Some(file_git_statuses) = self.file_git_statuses {
             // tree git status is slow to compute, we just mark it should be
             // done (later on)
             tree.git_status = ComputationResult::NotComputed;
             // it would make no sense to keep only files having a git status and
             // not display that type
             for line in &mut tree.lines {
-                line.git_status = computer.line_status(&line.path);
+                line.git_status = file_git_statuses.get(&line.path);
             }
         }
         tree

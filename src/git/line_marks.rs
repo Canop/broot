@@ -2,8 +2,9 @@ use {
     super::{
         DiffLineKind,
         FileDiffContent,
+        GitError,
         Hunk,
-        diff_worktree_vs_head,
+        WorkTreeComparison,
     },
     crate::app::LineNumber,
     rustc_hash::FxHashMap,
@@ -39,21 +40,13 @@ pub struct LineMarks {
 }
 
 impl LineMarks {
-    /// Compute the marks of the file, or None when it has no
-    /// textual change or the diff can't be computed
-    pub fn of_file(path: &Path) -> Option<Self> {
-        let diff = match diff_worktree_vs_head(path, 0) {
-            Ok(diff) => diff,
-            Err(e) => {
-                warn!("can't diff {path:?}: {e}");
-                return None;
-            }
-        };
-        let FileDiffContent::Text(hunks) = &diff.content else {
-            return None;
-        };
-        let marks = Self::from_hunks(hunks);
-        if marks.marks.is_empty() { None } else { Some(marks) }
+    /// Compute the marks of the file, empty when it has no textual change
+    pub fn of_file(path: &Path) -> Result<Self, GitError> {
+        let diff = WorkTreeComparison::with_head_at(path)?.file_diff(path, 0)?;
+        Ok(match &diff.content {
+            FileDiffContent::Text(hunks) => Self::from_hunks(hunks),
+            FileDiffContent::Binary | FileDiffContent::Unchanged => Self::default(),
+        })
     }
     /// Compute the marks from hunks built without context
     pub fn from_hunks(hunks: &[Hunk]) -> Self {

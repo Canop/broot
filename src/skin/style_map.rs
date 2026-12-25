@@ -6,7 +6,7 @@
 use {
     super::*,
     crate::{
-        git::LineGitStatus,
+        git::FileGitStatus,
         program_error::ProgramError,
     },
     crokey::crossterm::{
@@ -137,15 +137,15 @@ impl StyleMap {
     /// Return the style of the letter showing a git status
     pub fn git_status_style(
         &self,
-        status: LineGitStatus,
+        status: FileGitStatus,
     ) -> &CompoundStyle {
         match status {
-            LineGitStatus::New | LineGitStatus::Renamed => &self.git_status_new,
-            LineGitStatus::Added | LineGitStatus::Staged => &self.git_status_staged,
-            LineGitStatus::Modified => &self.git_status_modified,
-            LineGitStatus::Conflicted => &self.git_status_conflicted,
-            LineGitStatus::Ignored => &self.git_status_ignored,
-            LineGitStatus::Other => &self.git_status_other,
+            FileGitStatus::New | FileGitStatus::Renamed => &self.git_status_new,
+            FileGitStatus::Added | FileGitStatus::Staged => &self.git_status_staged,
+            FileGitStatus::Modified => &self.git_status_modified,
+            FileGitStatus::Conflicted => &self.git_status_conflicted,
+            FileGitStatus::Ignored => &self.git_status_ignored,
+            FileGitStatus::Other => &self.git_status_other,
         }
     }
     pub fn good_to_bad_color(

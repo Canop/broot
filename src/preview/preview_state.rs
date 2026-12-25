@@ -12,7 +12,7 @@ use {
             W,
         },
         flag::Flag,
-        git::LineGitStatus,
+        git::FileGitStatus,
         pattern::InputPattern,
         program_error::ProgramError,
         task_sync::Dam,
@@ -48,7 +48,7 @@ pub struct PreviewState {
     pub preview_area: Area,
     dirty: bool,          // true when background must be cleared
     source_path: PathBuf, // path to the file whose preview is requested
-    source_git_status: Option<LineGitStatus>,
+    source_git_status: Option<FileGitStatus>,
     transform: Option<PreviewTransform>,
     preview: Preview,
     pending_pattern: InputPattern, // a pattern (or not) which has not yet be applied
@@ -66,7 +66,7 @@ pub struct PreviewState {
 impl PreviewState {
     pub fn new(
         source_path: PathBuf,
-        source_git_status: Option<LineGitStatus>,
+        source_git_status: Option<FileGitStatus>,
         tree_file_pattern: InputPattern,
         preferred_mode: Option<PreviewMode>,
         tree_options: TreeOptions,
@@ -122,7 +122,7 @@ impl PreviewState {
             .unwrap_or(&self.source_path)
     }
     /// The git status of the previewed file, which doesn't apply to a transformed file
-    fn preview_git_status(&self) -> Option<LineGitStatus> {
+    fn preview_git_status(&self) -> Option<FileGitStatus> {
         if self.transform.is_some() {
             None
         } else {
@@ -288,7 +288,7 @@ impl PanelState for PreviewState {
     fn set_selected(
         &mut self,
         path: PathBuf,
-        git_status: Option<LineGitStatus>,
+        git_status: Option<FileGitStatus>,
         con: &AppContext,
     ) {
         let same_path = self.preview_path() == path;

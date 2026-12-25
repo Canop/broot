@@ -8,10 +8,10 @@ use gix::{
     },
 };
 
-/// A change of a tracked file between HEAD and the worktree
+/// A change of a tracked file between the base tree and the worktree
 pub struct TrackedChange {
-    /// none when the file is not in HEAD
-    pub head_id: Option<ObjectId>,
+    /// none when the file is not in the base tree
+    pub base_blob_id: Option<ObjectId>,
     /// what git tracks at this path: file, executable, symlink, or submodule
     pub entry_mode: Mode,
     pub is_deleted: bool,
@@ -19,7 +19,7 @@ pub struct TrackedChange {
 
 impl TrackedChange {
     pub fn from_tree_index(change: &Change) -> Self {
-        let (head_id, &entry_mode, is_deleted) = match change {
+        let (base_blob_id, &entry_mode, is_deleted) = match change {
             Change::Addition { entry_mode, .. } => (None, entry_mode, false),
             Change::Deletion { id, entry_mode, .. } => (Some(id), entry_mode, true),
             Change::Modification {
@@ -34,24 +34,25 @@ impl TrackedChange {
             } => (Some(source_id), entry_mode, false),
         };
         Self {
-            head_id: head_id.map(|id| id.clone().into_owned()),
+            base_blob_id: base_blob_id.map(|id| id.clone().into_owned()),
             entry_mode,
             is_deleted,
         }
     }
-    /// Build the change of a file, assuming its index entry is the same as in HEAD
+    /// Build the change of a file, assuming its index entry is the same as
+    /// in the base tree
     pub fn from_index_worktree(item: &index_worktree::Item) -> Option<Self> {
         let index_worktree::Item::Modification { entry, .. } = item else {
             return None;
         };
-        let (head_id, is_deleted) = match item.summary()? {
+        let (base_blob_id, is_deleted) = match item.summary()? {
             Summary::Modified => (Some(entry.id), false),
             Summary::Removed => (Some(entry.id), true),
             Summary::IntentToAdd => (None, false),
             _ => return None,
         };
         Some(Self {
-            head_id,
+            base_blob_id,
             entry_mode: entry.mode,
             is_deleted,
         })

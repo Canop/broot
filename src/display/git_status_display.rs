@@ -53,7 +53,10 @@ impl<'a, 's> GitStatusDisplay<'a, 's> {
             }
         }
         let mut show_stats = false;
-        let unstyled_stats = format!("+{}-{}", status.insertions, status.deletions);
+        let unstyled_stats = format!(
+            "+{}-{}",
+            status.line_stats.insertions, status.line_stats.deletions
+        );
         let stats_width = unstyled_stats.len();
         if width + stats_width < available_width {
             width += stats_width;
@@ -107,9 +110,15 @@ impl<'a, 's> GitStatusDisplay<'a, 's> {
         }
         if self.show_stats {
             cond_bg!(insertions_style, self, selected, self.skin.git_insertions);
-            cw.queue_g_string(insertions_style, format!("+{}", self.status.insertions))?;
+            cw.queue_g_string(
+                insertions_style,
+                format!("+{}", self.status.line_stats.insertions),
+            )?;
             cond_bg!(deletions_style, self, selected, self.skin.git_deletions);
-            cw.queue_g_string(deletions_style, format!("-{}", self.status.deletions))?;
+            cw.queue_g_string(
+                deletions_style,
+                format!("-{}", self.status.line_stats.deletions),
+            )?;
         }
         Ok(())
     }

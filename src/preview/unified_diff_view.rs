@@ -20,7 +20,7 @@ use {
             DiffLineKind,
             FileDiff,
             FileDiffContent,
-            diff_worktree_vs_head,
+            WorkTreeComparison,
         },
         pattern::{
             InputPattern,
@@ -194,7 +194,8 @@ impl UnifiedDiffView {
         path: &Path,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
-        let diff = diff_worktree_vs_head(path, con.lines_around_diff_hunks)?;
+        let diff =
+            WorkTreeComparison::with_head_at(path)?.file_diff(path, con.lines_around_diff_hunks)?;
         Ok(Self::from_diff(diff))
     }
     pub fn from_diff(diff: FileDiff) -> Self {
@@ -553,8 +554,8 @@ impl UnifiedDiffView {
         let width = area.width as usize;
         match &self.diff.content {
             FileDiffContent::Text(_) => {
-                let insertions = format!("+{}", self.diff.insertions);
-                let deletions = format!("-{}", self.diff.deletions);
+                let insertions = format!("+{}", self.diff.line_stats.insertions);
+                let deletions = format!("-{}", self.diff.line_stats.deletions);
                 let len = insertions.len() + deletions.len();
                 if len > width {
                     return Ok(());
@@ -587,6 +588,7 @@ mod tests {
         crate::git::{
             DiffLine,
             Hunk,
+            LineStats,
         },
     };
 
@@ -617,8 +619,7 @@ mod tests {
             path: std::path::PathBuf::from("f"),
             // the last hunk has two blocks of changes
             content: FileDiffContent::Text(vec![hunk(1, " ++ "), hunk(20, " + "), hunk(40, " +++  + ")]),
-            insertions: 7,
-            deletions: 0,
+            line_stats: LineStats { insertions: 7, deletions: 0 },
         };
         let mut view = UnifiedDiffView::from_diff(diff);
         let rows = DiffRows {
@@ -662,8 +663,7 @@ mod tests {
         let diff = FileDiff {
             path: std::path::PathBuf::from("f"),
             content: FileDiffContent::Text(vec![h0, h1]),
-            insertions: 3,
-            deletions: 0,
+            line_stats: LineStats { insertions: 3, deletions: 0 },
         };
         let shown = |rows: &[Row]| -> Vec<Option<(usize, usize)>> {
             rows.iter()
@@ -726,8 +726,7 @@ mod tests {
         let diff = FileDiff {
             path: std::path::PathBuf::from("f"),
             content: FileDiffContent::Text(vec![h]),
-            insertions: 1,
-            deletions: 0,
+            line_stats: LineStats { insertions: 1, deletions: 0 },
         };
         let view = UnifiedDiffView::from_diff(diff);
         let rows = DiffRows {

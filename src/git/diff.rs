@@ -1,28 +1,13 @@
 use {
-    crate::{
-        program_error::ProgramError,
-        syntactic::printable_line,
-    },
-    gix::{
-        diff::blob::{
-            Diff,
-            InternedInput,
-            ResourceKind,
-            pipeline::{
-                Mode,
-                WorktreeRoots,
-            },
-            platform::prepare_diff::Operation,
-        },
-        object::tree::EntryKind,
+    super::LineStats,
+    crate::syntactic::printable_line,
+    gix::diff::blob::{
+        Diff,
+        InternedInput,
     },
     std::{
-        fmt::Display,
         ops::Range,
-        path::{
-            Path,
-            PathBuf,
-        },
+        path::PathBuf,
     },
 };
 
@@ -66,106 +51,12 @@ pub enum FileDiffContent {
 pub struct FileDiff {
     pub path: PathBuf,
     pub content: FileDiffContent,
-    pub insertions: usize,
-    pub deletions: usize,
-}
-
-fn git_error<E: Display>(e: E) -> ProgramError {
-    ProgramError::Git {
-        details: e.to_string(),
-    }
-}
-
-/// Compute the changes of the file in the worktree, compared to HEAD.
-/// `context` is the number of unchanged lines kept around the changes.
-pub fn diff_worktree_vs_head(
-    path: &Path,
-    context: usize,
-) -> Result<FileDiff, ProgramError> {
-    let repo = super::discover(path).ok_or_else(|| git_error("not in a git repository"))?;
-    let workdir = repo
-        .workdir()
-        .ok_or_else(|| git_error("bare repository"))?;
-    let rela_path = path.strip_prefix(workdir).map_err(git_error)?;
-    let rela_bstr = gix::path::to_unix_separators_on_windows(gix::path::into_bstr(rela_path));
-    let null = repo.object_hash().null();
-    // the tree is empty when the branch has no commit yet
-    let head_tree_id = repo.head_tree_id_or_empty().map_err(git_error)?;
-    let head_tree = repo.find_tree(head_tree_id).map_err(git_error)?;
-    let (old_id, old_kind) = match head_tree
-        .lookup_entry_by_path(rela_path)
-        .map_err(git_error)?
-    {
-        Some(entry) => (entry.object_id(), entry.mode().kind()),
-        None => (null, EntryKind::Blob), // not in HEAD: everything is added
-    };
-    let mut cache = repo
-        .diff_resource_cache(
-            Mode::ToWorktreeAndBinaryToText,
-            WorktreeRoots {
-                old_root: None,
-                new_root: Some(workdir.to_path_buf()),
-            },
-        )
-        .map_err(git_error)?;
-    cache
-        .set_resource(
-            old_id,
-            old_kind,
-            rela_bstr.as_ref(),
-            ResourceKind::OldOrSource,
-            &repo,
-        )
-        .map_err(git_error)?;
-    cache
-        .set_resource(
-            null,
-            EntryKind::Blob,
-            rela_bstr.as_ref(),
-            ResourceKind::NewOrDestination,
-            &repo,
-        )
-        .map_err(git_error)?;
-    cache.options.skip_internal_diff_if_external_is_configured = false;
-    let prep = cache.prepare_diff().map_err(git_error)?;
-    let content = match prep.operation {
-        Operation::InternalDiff { algorithm } => {
-            let input = prep.interned_input();
-            let diff = gix::diff::blob::diff_with_slider_heuristics(algorithm, &input);
-            let hunks = hunks(&diff, &input, context);
-            if hunks.is_empty() {
-                FileDiffContent::Unchanged
-            } else {
-                FileDiffContent::Text(hunks)
-            }
-        }
-        Operation::SourceOrDestinationIsBinary => FileDiffContent::Binary,
-        Operation::ExternalCommand { .. } => {
-            return Err(git_error("unexpected external diff"));
-        }
-    };
-    let (insertions, deletions) = match &content {
-        FileDiffContent::Text(hunks) => hunks
-            .iter()
-            .flat_map(|hunk| &hunk.lines)
-            .fold((0, 0), |(ins, del), line| match line.kind {
-                DiffLineKind::Added => (ins + 1, del),
-                DiffLineKind::Removed => (ins, del + 1),
-                DiffLineKind::Context => (ins, del),
-            }),
-        _ => (0, 0),
-    };
-    Ok(FileDiff {
-        path: path.to_path_buf(),
-        content,
-        insertions,
-        deletions,
-    })
+    pub line_stats: LineStats,
 }
 
 /// Build the hunks of a diff, each change surrounded by `context` unchanged
 /// lines, changes closer than that being grouped in the same hunk
-fn hunks(
+pub fn hunks(
     diff: &Diff,
     input: &InternedInput<&[u8]>,
     context: usize,
