@@ -124,7 +124,7 @@ You start it with `br -w` and it sports bars to make relavive sizes more obvious
 
 With `:toggle_git_file_info` (shortcut: `:gf`) you can see the git state of files: `N` untracked, `A` staged addition, `S` staged modification, `M` modified in the working tree, `R` staged rename, `C` conflict, `I` ignored, `?` other change.
 
-The top line tells you on what branch you are, how many commits it is ahead (`↑`) or behind (`↓`) its upstream branch, and summarizes changes:
+The top line tells you on what branch you are, how many commits it is ahead (`↑`) or behind (`↓`) its upstream branch, and how many lines were added and removed in tracked files since the last commit:
 
 ![gf](img/gf.png)
 

@@ -3,6 +3,7 @@ mod ignore;
 mod line_marks;
 mod status;
 mod status_computer;
+mod tracked_change;
 
 pub use {
     diff::{

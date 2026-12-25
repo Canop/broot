@@ -1,4 +1,5 @@
 use {
+    super::tracked_change::TrackedChange,
     gix::{
         Repository,
         bstr::{
@@ -234,7 +235,7 @@ impl TreeGitStatus {
                 None
             }
         };
-        let (insertions, deletions) = match index_to_workdir_stats(repo) {
+        let (insertions, deletions) = match head_to_workdir_stats(repo) {
             Ok(stats) => stats,
             Err(e) => {
                 debug!("get diff stats failed : {e:?}");
@@ -277,9 +278,49 @@ fn ahead_behind(repo: &Repository) -> Option<(usize, usize)> {
     Some((count(head_id, upstream_id)?, count(upstream_id, head_id)?))
 }
 
-/// Count the lines inserted and deleted in the worktree compared to the index
-fn index_to_workdir_stats(repo: &Repository) -> Result<(usize, usize), Box<dyn std::error::Error>> {
-    use gix::status::index_worktree::iter::Summary::*;
+/// Return the changes of the tracked files between HEAD and the worktree, by
+/// path relative to the worktree root
+fn tracked_changes(
+    repo: &Repository
+) -> Result<FxHashMap<BString, TrackedChange>, Box<dyn std::error::Error>> {
+    let items = repo
+        .status(gix::progress::Discard)?
+        .untracked_files(UntrackedFiles::None)
+        .into_iter(Vec::<BString>::new())?;
+    let mut changes: FxHashMap<BString, TrackedChange> = FxHashMap::default();
+    // the two items of a file changed in both the index and the worktree
+    // come in any order
+    for item in items {
+        let item = item?;
+        let path = item.location().to_owned();
+        match &item {
+            Item::TreeIndex(change) => {
+                let change = TrackedChange::from_tree_index(change);
+                match changes.entry(path) {
+                    Entry::Vacant(e) => {
+                        e.insert(change);
+                    }
+                    Entry::Occupied(mut e) => e.get_mut().head_id = change.head_id,
+                }
+            }
+            Item::IndexWorktree(item) => {
+                let Some(change) = TrackedChange::from_index_worktree(item) else {
+                    continue;
+                };
+                match changes.entry(path) {
+                    Entry::Vacant(e) => {
+                        e.insert(change);
+                    }
+                    Entry::Occupied(mut e) => e.get_mut().is_deleted = change.is_deleted,
+                }
+            }
+        }
+    }
+    Ok(changes)
+}
+
+/// Count the lines inserted and deleted in the worktree compared to HEAD
+fn head_to_workdir_stats(repo: &Repository) -> Result<(usize, usize), Box<dyn std::error::Error>> {
     let Some(workdir) = repo.workdir() else {
         return Ok((0, 0));
     };
@@ -294,21 +335,13 @@ fn index_to_workdir_stats(repo: &Repository) -> Result<(usize, usize), Box<dyn s
     )?;
     // the resources of this cache are read from the object database
     let mut odb_cache = repo.diff_resource_cache(Mode::ToGit, WorktreeRoots::default())?;
-    let items = repo
-        .status(gix::progress::Discard)?
-        .untracked_files(UntrackedFiles::None)
-        .into_index_worktree_iter(Vec::<BString>::new())?;
     let mut insertions = 0;
     let mut deletions = 0;
-    for item in items {
-        let item = item?;
-        let index_worktree::Item::Modification {
-            entry, rela_path, ..
-        } = &item
-        else {
-            continue;
-        };
-        let Some(kind) = entry.mode.to_tree_entry_mode().map(|m| m.kind()) else {
+    for (rela_path, change) in tracked_changes(repo)? {
+        if change.is_deleted && change.head_id.is_none() {
+            continue; // added in the index then deleted in the worktree
+        }
+        let Some(kind) = change.entry_mode.to_tree_entry_mode().map(|m| m.kind()) else {
             continue;
         };
         if !matches!(
@@ -317,29 +350,13 @@ fn index_to_workdir_stats(repo: &Repository) -> Result<(usize, usize), Box<dyn s
         ) {
             continue; // submodules
         }
-        let stats = match item.summary() {
-            Some(Modified) => line_counts(
-                &mut wt_cache,
-                entry.id,
-                null,
-                kind,
-                rela_path.as_ref(),
-                repo,
-            ),
-            Some(Removed) => line_counts(
-                &mut odb_cache,
-                entry.id,
-                null,
-                kind,
-                rela_path.as_ref(),
-                repo,
-            ),
-            Some(IntentToAdd) => {
-                line_counts(&mut wt_cache, null, null, kind, rela_path.as_ref(), repo)
-            }
-            _ => continue,
+        let cache = if change.is_deleted {
+            &mut odb_cache
+        } else {
+            &mut wt_cache
         };
-        match stats {
+        let old_id = change.head_id.unwrap_or(null);
+        match line_counts(cache, old_id, null, kind, rela_path.as_ref(), repo) {
             Ok(Some(stats)) => {
                 insertions += stats.insertions as usize;
                 deletions += stats.removals as usize;
