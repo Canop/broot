@@ -6,13 +6,11 @@ use {
         browser::BrowserState,
         command::TriggerType,
         display::Screen,
-        git::MergeBase,
         path::{
             self,
             PathAnchor,
         },
         pattern::InputPattern,
-        preview::PreviewState,
         task_sync::Dam,
         tree::TreeOptions,
     },
@@ -36,7 +34,6 @@ pub fn on_path(
             tree_options,
             PanelPurpose::None,
             con,
-            None,
             HDir::Right,
         )
     } else {
@@ -65,7 +62,6 @@ pub fn new_panel_on_path(
     mut tree_options: TreeOptions,
     purpose: PanelPurpose,
     con: &AppContext,
-    merge_base: Option<MergeBase>, // only used for a preview
     direction: HDir,
 ) -> CmdResult {
     #[cfg(not(windows))]
@@ -76,34 +72,17 @@ pub fn new_panel_on_path(
         // If it can't be canonicalized, we'll let the panel state
         // deal with the original path
     }
-    if purpose.is_preview() {
-        let pattern = tree_options.pattern.tree_to_file_content();
-        CmdResult::NewPanel {
-            state: Box::new(PreviewState::new(
-                path,
-                None,
-                merge_base,
-                pattern,
-                None,
-                tree_options,
-                con,
-            )),
+    let path = path::closest_dir(&path);
+    // We remove the pattern on opening another browser. This will probably
+    // be configuratble with a clear_pattern verb option in the future
+    tree_options.pattern = InputPattern::none();
+    match BrowserState::new(path, tree_options, screen, con, &Dam::unlimited()) {
+        Ok(os) => CmdResult::NewPanel {
+            state: Box::new(os),
             purpose,
             direction,
-        }
-    } else {
-        let path = path::closest_dir(&path);
-        // We remove the pattern on opening another browser. This will probably
-        // be configuratble with a clear_pattern verb option in the future
-        tree_options.pattern = InputPattern::none();
-        match BrowserState::new(path, tree_options, screen, con, &Dam::unlimited()) {
-            Ok(os) => CmdResult::NewPanel {
-                state: Box::new(os),
-                purpose,
-                direction,
-            },
-            Err(e) => CmdResult::DisplayError(e.to_string()),
-        }
+        },
+        Err(e) => CmdResult::DisplayError(e.to_string()),
     }
 }
 
@@ -251,7 +230,7 @@ pub fn on_internal(
                     // be another medium, like a command sequence or with the server)
                     let arg_type = SelectionType::Any; // We might do better later
                     let purpose = PanelPurpose::ArgEdition { arg_type };
-                    new_panel_on_path(path, screen, tree_options, purpose, con, None, HDir::Right)
+                    new_panel_on_path(path, screen, tree_options, purpose, con, HDir::Right)
                 } else {
                     on_path(path, screen, tree_options, bang, con)
                 }

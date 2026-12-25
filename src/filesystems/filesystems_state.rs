@@ -619,7 +619,6 @@ impl PanelState for FilesystemState {
                         self.tree_options(),
                         PanelPurpose::None,
                         con,
-                        None,
                         HDir::Left,
                     )
                 } else {
@@ -641,7 +640,6 @@ impl PanelState for FilesystemState {
                         self.tree_options(),
                         PanelPurpose::None,
                         con,
-                        None,
                         HDir::Right,
                     )
                 } else {

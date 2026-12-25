@@ -463,7 +463,6 @@ impl PanelState for BrowserState {
                         self.displayed_tree().options.clone(),
                         PanelPurpose::None,
                         con,
-                        None,
                         HDir::Left,
                     )
                 } else {
@@ -476,21 +475,19 @@ impl PanelState for BrowserState {
                 let areas = &cc.panel.areas;
                 let selected_path = &self.displayed_tree().selected_line().path;
                 if areas.is_last() && areas.nb_pos < con.max_panels_count {
-                    let purpose = if selected_path.is_file() && cc.app.preview_panel.is_none() {
-                        PanelPurpose::Preview
-                    } else {
-                        PanelPurpose::None
-                    };
                     // we ask for the creation of a panel to the right
-                    internal_focus::new_panel_on_path(
-                        selected_path.clone(),
-                        screen,
-                        self.displayed_tree().options.clone(),
-                        purpose,
-                        con,
-                        self.displayed_tree().merge_base.clone(),
-                        HDir::Right,
-                    )
+                    if selected_path.is_file() && cc.app.preview_panel.is_none() {
+                        self.open_preview(None, false, cc)
+                    } else {
+                        internal_focus::new_panel_on_path(
+                            selected_path.clone(),
+                            screen,
+                            self.displayed_tree().options.clone(),
+                            PanelPurpose::None,
+                            con,
+                            HDir::Right,
+                        )
+                    }
                 } else {
                     // we ask the app to handle other cases :
                     // focus the panel to the right or close the leftest one
@@ -673,7 +670,6 @@ impl PanelState for BrowserState {
                             tree_options,
                             purpose,
                             con,
-                            None,
                             HDir::Right,
                         )
                     } else {
@@ -685,7 +681,6 @@ impl PanelState for BrowserState {
                             tree_options,
                             PanelPurpose::None,
                             con,
-                            None,
                             HDir::Right,
                         )
                     }
