@@ -1,8 +1,8 @@
 use {
     super::{
+        ComparisonBase,
         FileGitStatus,
         GitError,
-        MergeBase,
         WorkTreeComparison,
     },
     rustc_hash::FxHashMap,
@@ -22,12 +22,12 @@ pub struct FileGitStatuses {
 
 impl FileGitStatuses {
     /// Read the statuses of the files of the tree rooted at `root`,
-    /// compared to the merge base or, when there's none, to HEAD
+    /// compared to the base
     pub fn from_root(
         root: &Path,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
     ) -> Option<Self> {
-        let statuses = WorkTreeComparison::at(root, merge_base)
+        let statuses = WorkTreeComparison::at(root, base)
             .and_then(|comparison| comparison.file_statuses(root));
         match statuses {
             Ok(statuses) => Some(Self { statuses }),

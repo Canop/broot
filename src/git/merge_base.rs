@@ -60,6 +60,7 @@ mod tests {
     use {
         super::*,
         crate::git::{
+            ComparisonBase,
             FileDiffContent,
             FileGitStatus,
             LineStats,
@@ -135,7 +136,8 @@ mod tests {
         fs::write(root.join("moved2"), format!("{content}7\n")).unwrap();
 
         let merge_base = MergeBase::resolve_at(&root, "main").unwrap().unwrap();
-        let comparison = WorkTreeComparison::at(&root, Some(&merge_base)).unwrap();
+        let base = ComparisonBase::MergeBase(merge_base);
+        let comparison = WorkTreeComparison::at(&root, &base).unwrap();
         let diff = |name: &str| comparison.file_diff(&root.join(name), 3).unwrap();
         let stats = |insertions, deletions| LineStats {
             insertions,
@@ -176,7 +178,8 @@ mod tests {
 
         let merge_base = MergeBase::resolve_at(&root, "main").unwrap().unwrap();
         assert_eq!(merge_base.commit_id, fork_id);
-        let to_base = WorkTreeComparison::at(&root, Some(&merge_base)).unwrap();
+        let base = ComparisonBase::MergeBase(merge_base);
+        let to_base = WorkTreeComparison::at(&root, &base).unwrap();
         let statuses = to_base.file_statuses(&root).unwrap();
         assert_eq!(statuses.len(), 3);
         assert_eq!(statuses[&root.join("a")], FileGitStatus::Modified);
@@ -190,7 +193,7 @@ mod tests {
         let diff = to_base.file_diff(&root.join("same"), 3).unwrap();
         assert!(matches!(diff.content, FileDiffContent::Unchanged));
 
-        let to_head = WorkTreeComparison::at(&root, None).unwrap();
+        let to_head = WorkTreeComparison::at(&root, &ComparisonBase::Head).unwrap();
         let statuses = to_head.file_statuses(&root).unwrap();
         assert_eq!(statuses.len(), 2);
         assert_eq!(statuses[&root.join("new")], FileGitStatus::Modified);

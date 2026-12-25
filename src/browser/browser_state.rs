@@ -6,7 +6,7 @@ use {
         flag::Flag,
         git::{
             self,
-            MergeBase,
+            ComparisonBase,
             TreeGitStatus,
         },
         path::{self, PathAnchor},
@@ -261,8 +261,8 @@ impl PanelState for BrowserState {
         Some(selection)
     }
 
-    fn merge_base(&self) -> Option<&MergeBase> {
-        self.displayed_tree().merge_base.as_ref()
+    fn comparison_base(&self) -> &ComparisonBase {
+        &self.displayed_tree().comparison_base
     }
 
     fn tree_options(&self) -> TreeOptions {
@@ -827,7 +827,7 @@ impl PanelState for BrowserState {
             }
         } else if self.displayed_tree().is_missing_git_status_computation() {
             let tree = self.displayed_tree();
-            let git_status = TreeGitStatus::of_dir(tree.root(), tree.merge_base.as_ref(), dam);
+            let git_status = TreeGitStatus::of_dir(tree.root(), &tree.comparison_base, dam);
             self.displayed_tree_mut().git_status = git_status;
         } else {
             self.displayed_tree_mut()

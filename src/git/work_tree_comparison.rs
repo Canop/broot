@@ -1,12 +1,12 @@
 use {
     super::{
+        ComparisonBase,
         DiffLineKind,
         FileDiff,
         FileDiffContent,
         FileGitStatus,
         GitError,
         LineStats,
-        MergeBase,
         diff::hunks,
         tracked_change::TrackedChange,
     },
@@ -68,35 +68,34 @@ pub struct WorkTreeComparison {
 }
 
 impl WorkTreeComparison {
-    /// Compare the worktree to the merge base or, when there's none, to HEAD
+    /// Compare the worktree to the base
     pub fn new(
         repo: Repository,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
     ) -> Result<Self, GitError> {
         let workdir = repo
             .workdir()
             .ok_or(GitError::BareRepository)?
             .to_path_buf();
-        let base_tree_id = match merge_base {
-            Some(merge_base) => repo.find_commit(merge_base.commit_id)?.tree_id()?.detach(),
+        let base_tree_id = match base {
             // the tree is empty when the branch has no commit yet
-            None => repo.head_tree_id_or_empty().map_err(Box::new)?.detach(),
+            ComparisonBase::Head => repo.head_tree_id_or_empty().map_err(Box::new)?.detach(),
+            ComparisonBase::MergeBase(mb) => repo.find_commit(mb.commit_id)?.tree_id()?.detach(),
         };
         Ok(Self {
             repo,
             workdir,
             base_tree_id,
-            base_is_head: merge_base.is_none(),
+            base_is_head: matches!(base, ComparisonBase::Head),
         })
     }
 
-    /// Compare the worktree containing the path to the merge base or,
-    /// when there's none, to HEAD
+    /// Compare the worktree containing the path to the base
     pub fn at(
         path: &Path,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
     ) -> Result<Self, GitError> {
-        Self::new(super::discover(path)?, merge_base)
+        Self::new(super::discover(path)?, base)
     }
 
     /// Return the statuses of the files of the tree rooted at `root`, by

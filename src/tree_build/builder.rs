@@ -10,6 +10,7 @@ use {
     crate::{
         app::AppContext,
         git::{
+            ComparisonBase,
             FileGitStatuses,
             IgnoreChain,
             Ignorer,
@@ -84,7 +85,7 @@ pub struct TreeBuilder<'c> {
     subpath_offset: usize,
     total_search: bool,
     git_ignorer: Ignorer,
-    merge_base: Option<MergeBase>,
+    comparison_base: ComparisonBase,
     file_git_statuses: Option<FileGitStatuses>,
     con: &'c AppContext,
     pub matches_max: Option<usize>, // optional hard limit
@@ -103,14 +104,15 @@ impl<'c> TreeBuilder<'c> {
         let subpath_offset = path.components().count();
         let mut git_ignorer = time!(Ignorer::default());
         let root_ignore_chain = git_ignorer.root_chain(&path);
-        let merge_base = match &options.git_base {
-            Some(revision) => MergeBase::resolve_at(&path, revision)?,
-            None => None,
+        let comparison_base = match &options.git_base {
+            Some(revision) => MergeBase::resolve_at(&path, revision)?
+                .map_or(ComparisonBase::Head, ComparisonBase::MergeBase),
+            None => ComparisonBase::Head,
         };
         let file_git_statuses = if options.filter_by_git_status || options.show_git_file_info {
             time!(
                 "read file git statuses",
-                FileGitStatuses::from_root(&path, merge_base.as_ref()),
+                FileGitStatuses::from_root(&path, &comparison_base),
             )
         } else {
             None
@@ -138,7 +140,7 @@ impl<'c> TreeBuilder<'c> {
             subpath_offset,
             total_search: true, // we'll set it to false if we don't look at all children
             git_ignorer,
-            merge_base,
+            comparison_base,
             file_git_statuses,
             con,
             trim_root,
@@ -568,7 +570,7 @@ impl<'c> TreeBuilder<'c> {
             scroll: 0,
             total_search: self.total_search,
             git_status: ComputationResult::None,
-            merge_base: self.merge_base,
+            comparison_base: self.comparison_base,
             build_report: self.report,
         };
         tree.after_lines_changed();

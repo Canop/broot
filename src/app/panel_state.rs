@@ -5,8 +5,8 @@ use {
         display::*,
         flag::Flag,
         git::{
+            ComparisonBase,
             FileGitStatus,
-            MergeBase,
         },
         help::HelpState,
         pattern::*,
@@ -1022,7 +1022,7 @@ pub trait PanelState {
                 state: Box::new(PreviewState::new(
                     path.to_path_buf(),
                     git_status,
-                    self.merge_base().cloned(),
+                    self.comparison_base().clone(),
                     self.file_pattern_for_preview().unwrap_or_else(InputPattern::none),
                     preferred_mode,
                     self.tree_options(),
@@ -1073,9 +1073,9 @@ pub trait PanelState {
         con: &AppContext,
     ) -> Command; // FIXME this command is never used
 
-    /// What the git statuses and diffs are relative to, None for HEAD
-    fn merge_base(&self) -> Option<&MergeBase> {
-        None
+    /// What the git statuses and diffs are relative to
+    fn comparison_base(&self) -> &ComparisonBase {
+        &ComparisonBase::Head
     }
 
     fn tree_options(&self) -> TreeOptions;
@@ -1124,12 +1124,12 @@ pub trait PanelState {
     }
 
     /// Set the file to preview, with its git status when displayed
-    /// in the source panel, and the merge base it's relative to, if any
+    /// in the source panel, and what it's relative to
     fn set_selected(
         &mut self,
         _path: PathBuf,
         _git_status: Option<FileGitStatus>,
-        _merge_base: Option<MergeBase>,
+        _comparison_base: ComparisonBase,
         _con: &AppContext,
     ) {
         // this function is useful for preview states

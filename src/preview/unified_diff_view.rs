@@ -16,11 +16,11 @@ use {
             row_starts,
         },
         git::{
+            ComparisonBase,
             DiffLine,
             DiffLineKind,
             FileDiff,
             FileDiffContent,
-            MergeBase,
             WorkTreeComparison,
         },
         pattern::{
@@ -195,10 +195,10 @@ fn build_rows(
 impl UnifiedDiffView {
     pub fn new(
         path: &Path,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
-        let diff = WorkTreeComparison::at(path, merge_base)?
+        let diff = WorkTreeComparison::at(path, base)?
             .file_diff(path, con.lines_around_diff_hunks)?;
         Ok(Self::from_diff(diff))
     }

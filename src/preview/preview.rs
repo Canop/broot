@@ -5,9 +5,9 @@ use {
         command::ScrollCommand,
         display::*,
         git::{
+            ComparisonBase,
             FileGitStatus,
             LineMarks,
-            MergeBase,
         },
         hex::HexView,
         image::ImageView,
@@ -53,7 +53,7 @@ impl Preview {
     pub fn new(
         path: &Path,
         git_status: Option<FileGitStatus>,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         pattern: &InputPattern,
         preferred_mode: Option<PreviewMode>,
         con: &AppContext,
@@ -62,21 +62,21 @@ impl Preview {
             match preferred_mode {
                 Some(PreviewMode::Hex) => Self::hex(path),
                 Some(PreviewMode::Image) => Self::image(path),
-                Some(PreviewMode::Text) => Self::unfiltered_text(path, git_status, merge_base, con),
+                Some(PreviewMode::Text) => Self::unfiltered_text(path, git_status, base, con),
                 Some(PreviewMode::Tty) => Self::tty(path),
-                Some(PreviewMode::Diff) => Self::diff(path, merge_base, con),
+                Some(PreviewMode::Diff) => Self::diff(path, base, con),
                 None => {
                     // automatic behavior: diff when the file has changed lines
                     // and isn't searched, then image, text, hex
                     if pattern.is_none() && git_status.is_some_and(FileGitStatus::has_diff) {
-                        match Self::diff(path, merge_base, con) {
+                        match Self::diff(path, base, con) {
                             Self::Diff(view) if view.is_empty() => {
-                                Self::content(path, None, merge_base, con)
+                                Self::content(path, None, base, con)
                             }
                             preview => preview,
                         }
                     } else {
-                        Self::content(path, git_status, merge_base, con)
+                        Self::content(path, git_status, base, con)
                     }
                 }
             }
@@ -90,12 +90,12 @@ impl Preview {
         path: &Path,
         mode: PreviewMode,
         git_status: Option<FileGitStatus>,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
         if path.is_file() {
             match mode {
-                PreviewMode::Diff => UnifiedDiffView::new(path, merge_base, con).map(Self::Diff),
+                PreviewMode::Diff => UnifiedDiffView::new(path, base, con).map(Self::Diff),
                 PreviewMode::Hex => Ok(HexView::new(path.to_path_buf()).map(Self::Hex)?),
                 PreviewMode::Image => ImageView::new(path).map(Self::Image),
                 PreviewMode::Tty => TtyView::new(path)
@@ -111,7 +111,7 @@ impl Preview {
                     )
                     .transpose()
                     .expect("syntactic view without pattern shouldn't be none")?;
-                    sv.git_marks = git_marks(path, git_status, merge_base);
+                    sv.git_marks = git_marks(path, git_status, base);
                     Ok(Self::Text(sv))
                 }
             }
@@ -142,12 +142,12 @@ impl Preview {
     fn content(
         path: &Path,
         git_status: Option<FileGitStatus>,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         con: &AppContext,
     ) -> Self {
         ImageView::new(path)
             .map(Self::Image)
-            .unwrap_or_else(|_| Self::unfiltered_text(path, git_status, merge_base, con))
+            .unwrap_or_else(|_| Self::unfiltered_text(path, git_status, base, con))
     }
 
     /// build an image view, unless the file can't be interpreted
@@ -163,14 +163,14 @@ impl Preview {
     /// or a text preview when the diff can't be computed
     pub fn diff(
         path: &Path,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         con: &AppContext,
     ) -> Self {
-        match UnifiedDiffView::new(path, merge_base, con) {
+        match UnifiedDiffView::new(path, base, con) {
             Ok(view) => Self::Diff(view),
             Err(e) => {
                 warn!("can't diff {path:?}: {e}");
-                Self::unfiltered_text(path, None, merge_base, con)
+                Self::unfiltered_text(path, None, base, con)
             }
         }
     }
@@ -191,12 +191,12 @@ impl Preview {
     pub fn unfiltered_text(
         path: &Path,
         git_status: Option<FileGitStatus>,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
         con: &AppContext,
     ) -> Self {
         let mut preview = Self::unmarked_text(path, con);
         if let Self::Text(sv) = &mut preview {
-            sv.git_marks = git_marks(path, git_status, merge_base);
+            sv.git_marks = git_marks(path, git_status, base);
         }
         preview
     }
@@ -501,12 +501,12 @@ impl Preview {
 fn git_marks(
     path: &Path,
     git_status: Option<FileGitStatus>,
-    merge_base: Option<&MergeBase>,
+    base: &ComparisonBase,
 ) -> Option<LineMarks> {
     if !git_status.is_some_and(FileGitStatus::has_diff) {
         return None;
     }
-    match LineMarks::of_file(path, merge_base) {
+    match LineMarks::of_file(path, base) {
         Ok(marks) => Some(marks),
         Err(e) => {
             warn!("can't compute the git marks of {path:?}: {e}");

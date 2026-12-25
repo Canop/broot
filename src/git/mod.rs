@@ -1,3 +1,4 @@
+mod comparison_base;
 mod diff;
 mod file_git_status;
 mod file_git_statuses;
@@ -11,6 +12,7 @@ mod tree_git_status;
 mod work_tree_comparison;
 
 pub use {
+    comparison_base::ComparisonBase,
     diff::{
         DiffLine,
         DiffLineKind,

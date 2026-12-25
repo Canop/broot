@@ -1,10 +1,10 @@
 use {
     super::{
+        ComparisonBase,
         DiffLineKind,
         FileDiffContent,
         GitError,
         Hunk,
-        MergeBase,
         WorkTreeComparison,
     },
     crate::app::LineNumber,
@@ -42,12 +42,12 @@ pub struct LineMarks {
 
 impl LineMarks {
     /// Compute the marks of the file, empty when it has no textual change
-    /// since the merge base or, when there's none, since HEAD
+    /// since the base
     pub fn of_file(
         path: &Path,
-        merge_base: Option<&MergeBase>,
+        base: &ComparisonBase,
     ) -> Result<Self, GitError> {
-        let diff = WorkTreeComparison::at(path, merge_base)?.file_diff(path, 0)?;
+        let diff = WorkTreeComparison::at(path, base)?.file_diff(path, 0)?;
         Ok(match &diff.content {
             FileDiffContent::Text(hunks) => Self::from_hunks(hunks),
             FileDiffContent::Binary | FileDiffContent::Unchanged => Self::default(),
