@@ -103,11 +103,11 @@ impl<'c> TreeBuilder<'c> {
         let subpath_offset = path.components().count();
         let mut git_ignorer = time!(Ignorer::default());
         let root_ignore_chain = git_ignorer.root_chain(&path);
-        let mut merge_base = None;
+        let merge_base = match &options.git_base {
+            Some(revision) => MergeBase::resolve_at(&path, revision)?,
+            None => None,
+        };
         let file_git_statuses = if options.filter_by_git_status || options.show_git_file_info {
-            if let Some(revision) = &options.git_base {
-                merge_base = MergeBase::resolve_at(&path, revision)?;
-            }
             time!(
                 "read file git statuses",
                 FileGitStatuses::from_root(&path, merge_base.as_ref()),
