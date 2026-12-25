@@ -20,6 +20,7 @@ use {
             DiffLineKind,
             FileDiff,
             FileDiffContent,
+            MergeBase,
             WorkTreeComparison,
         },
         pattern::{
@@ -31,6 +32,7 @@ use {
         skin::PanelSkin,
         syntactic::SEPARATOR_FILLING,
         task_sync::Dam,
+        tree::sanitize_display_name,
     },
     crokey::crossterm::{
         QueueableCommand,
@@ -48,6 +50,7 @@ use {
         CropWriter,
         SPACE_FILLING,
     },
+    unicode_width::UnicodeWidthStr,
 };
 
 /// A displayed row of the diff
@@ -67,7 +70,7 @@ impl Row {
     }
 }
 
-/// A preview showing the changes of a file since the last commit,
+/// A preview showing the changes of a file since the base,
 /// as a unified diff
 pub struct UnifiedDiffView {
     diff: FileDiff,
@@ -192,10 +195,11 @@ fn build_rows(
 impl UnifiedDiffView {
     pub fn new(
         path: &Path,
+        merge_base: Option<&MergeBase>,
         con: &AppContext,
     ) -> Result<Self, ProgramError> {
-        let diff =
-            WorkTreeComparison::with_head_at(path)?.file_diff(path, con.lines_around_diff_hunks)?;
+        let diff = WorkTreeComparison::at(path, merge_base)?
+            .file_diff(path, con.lines_around_diff_hunks)?;
         Ok(Self::from_diff(diff))
     }
     pub fn from_diff(diff: FileDiff) -> Self {
@@ -208,6 +212,11 @@ impl UnifiedDiffView {
         };
         view.select_next(true, Self::is_change_start);
         view
+    }
+    /// Return whether there's no line to show: the file is binary, or its
+    /// content is unchanged
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
     }
     /// Build a view of the same diff showing only the lines matching the pattern,
     /// and their neighbours. Return None if the dam gets an event before it's built
@@ -543,6 +552,17 @@ impl UnifiedDiffView {
         }
         Ok(())
     }
+    /// Return a text telling the file was renamed, if it was and if it fits
+    fn rename_label(
+        &self,
+        width: usize,
+    ) -> Option<String> {
+        let source_path = self.diff.source_path.as_ref()?.to_string_lossy();
+        let long = format!("renamed from {}", sanitize_display_name(source_path));
+        [long, "renamed".to_string()]
+            .into_iter()
+            .find(|label| label.width() <= width)
+    }
     pub fn display_info(
         &mut self,
         w: &mut W,
@@ -560,20 +580,28 @@ impl UnifiedDiffView {
                 if len > width {
                     return Ok(());
                 }
-                w.queue(cursor::MoveTo(area.left + (width - len) as u16, area.top))?;
+                let x = area.left + (width - len) as u16;
+                // with a space on both sides
+                if let Some(label) = self.rename_label((width - len).saturating_sub(2)) {
+                    w.queue(cursor::MoveTo(x - 1 - label.width() as u16, area.top))?;
+                    styles.default.queue(w, label)?;
+                }
+                w.queue(cursor::MoveTo(x, area.top))?;
                 styles.git_insertions.queue(w, insertions)?;
                 styles.git_deletions.queue(w, deletions)?;
             }
             FileDiffContent::Binary | FileDiffContent::Unchanged => {
                 let s = if matches!(self.diff.content, FileDiffContent::Binary) {
-                    "binary"
+                    "binary".to_string()
                 } else {
-                    "no change"
+                    self.rename_label(width.saturating_sub(1))
+                        .unwrap_or_else(|| "no change".to_string())
                 };
-                if s.len() > width {
+                if s.width() > width {
                     return Ok(());
                 }
-                w.queue(cursor::MoveTo(area.left + (width - s.len()) as u16, area.top))?;
+                let x = area.left + (width - s.width()) as u16;
+                w.queue(cursor::MoveTo(x, area.top))?;
                 styles.default.queue(w, s)?;
             }
         }
@@ -617,6 +645,7 @@ mod tests {
     fn change_cycling() {
         let diff = FileDiff {
             path: std::path::PathBuf::from("f"),
+            source_path: None,
             // the last hunk has two blocks of changes
             content: FileDiffContent::Text(vec![hunk(1, " ++ "), hunk(20, " + "), hunk(40, " +++  + ")]),
             line_stats: LineStats { insertions: 7, deletions: 0 },
@@ -662,6 +691,7 @@ mod tests {
         h1.lines[2].content = "a foo".to_string();
         let diff = FileDiff {
             path: std::path::PathBuf::from("f"),
+            source_path: None,
             content: FileDiffContent::Text(vec![h0, h1]),
             line_stats: LineStats { insertions: 3, deletions: 0 },
         };
@@ -725,6 +755,7 @@ mod tests {
         h.lines[2].content = "ab\tcd".to_string(); // 4 + TAB_WIDTH cells
         let diff = FileDiff {
             path: std::path::PathBuf::from("f"),
+            source_path: None,
             content: FileDiffContent::Text(vec![h]),
             line_stats: LineStats { insertions: 1, deletions: 0 },
         };

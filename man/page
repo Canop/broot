@@ -46,6 +46,9 @@ Don\*(Aqt show git statuses on files and stats on repo
 \fB\-\-git\-status\fR
 Only show files having an interesting git status, including hidden ones
 .TP
+\fB\-\-git\-base\fR=\fIREF\fR
+Compare to the commit where the current branch diverged from this branch, tag or commit (implies \-gg)
+.TP
 \fB\-\-help\fR
 Print help information
 .TP

@@ -12,7 +12,10 @@ use {
             W,
         },
         flag::Flag,
-        git::FileGitStatus,
+        git::{
+            FileGitStatus,
+            MergeBase,
+        },
         pattern::InputPattern,
         program_error::ProgramError,
         task_sync::Dam,
@@ -49,6 +52,7 @@ pub struct PreviewState {
     dirty: bool,          // true when background must be cleared
     source_path: PathBuf, // path to the file whose preview is requested
     source_git_status: Option<FileGitStatus>,
+    merge_base: Option<MergeBase>, // what the diffs are relative to, HEAD if none
     transform: Option<PreviewTransform>,
     preview: Preview,
     pending_pattern: InputPattern, // a pattern (or not) which has not yet be applied
@@ -67,6 +71,7 @@ impl PreviewState {
     pub fn new(
         source_path: PathBuf,
         source_git_status: Option<FileGitStatus>,
+        merge_base: Option<MergeBase>,
         tree_file_pattern: InputPattern,
         preferred_mode: Option<PreviewMode>,
         tree_options: TreeOptions,
@@ -81,6 +86,7 @@ impl PreviewState {
             Some(transform) => Preview::new(
                 &transform.output_path,
                 None,
+                None,
                 &tree_file_pattern,
                 preferred_mode.or(Some(transform.mode)),
                 con,
@@ -88,6 +94,7 @@ impl PreviewState {
             None => Preview::new(
                 &source_path,
                 source_git_status,
+                merge_base.as_ref(),
                 &tree_file_pattern,
                 preferred_mode,
                 con,
@@ -103,6 +110,7 @@ impl PreviewState {
             dirty: true,
             source_path,
             source_git_status,
+            merge_base,
             transform,
             preview,
             tree_file_pattern,
@@ -143,7 +151,14 @@ impl PreviewState {
         if self.preview.get_mode() == Some(mode) {
             return Ok(CmdResult::Keep);
         }
-        Ok(match Preview::with_mode(self.preview_path(), mode, self.preview_git_status(), con) {
+        let preview = Preview::with_mode(
+            self.preview_path(),
+            mode,
+            self.preview_git_status(),
+            self.merge_base.as_ref(),
+            con,
+        );
+        Ok(match preview {
             Ok(preview) => {
                 self.preview = preview;
                 self.preferred_mode = Some(mode);
@@ -167,6 +182,7 @@ impl PreviewState {
             Some(transform) => Preview::new(
                 &transform.output_path,
                 None,
+                None,
                 &self.pending_pattern,
                 Some(transform.mode),
                 con,
@@ -174,6 +190,7 @@ impl PreviewState {
             None => Preview::new(
                 &self.source_path,
                 self.source_git_status,
+                self.merge_base.as_ref(),
                 &self.pending_pattern,
                 None,
                 con,
@@ -289,8 +306,10 @@ impl PanelState for PreviewState {
         &mut self,
         path: PathBuf,
         git_status: Option<FileGitStatus>,
+        merge_base: Option<MergeBase>,
         con: &AppContext,
     ) {
+        self.merge_base = merge_base;
         let same_path = self.preview_path() == path;
         let selected_line_number = if same_path {
             self.vis_preview().get_selected_line_number()
@@ -318,6 +337,7 @@ impl PanelState for PreviewState {
             Some(transform) => Preview::new(
                 &transform.output_path,
                 None,
+                None,
                 &wanted,
                 self.preferred_mode.or(Some(transform.mode)),
                 con,
@@ -325,6 +345,7 @@ impl PanelState for PreviewState {
             None => Preview::new(
                 &path,
                 git_status,
+                self.merge_base.as_ref(),
                 &wanted,
                 self.preferred_mode,
                 con,
@@ -367,6 +388,10 @@ impl PanelState for PreviewState {
         Some(self.no_opt_selection())
     }
 
+    fn merge_base(&self) -> Option<&MergeBase> {
+        self.merge_base.as_ref()
+    }
+
     fn tree_options(&self) -> TreeOptions {
         self.tree_options.clone()
     }
@@ -392,7 +417,12 @@ impl PanelState for PreviewState {
         con: &AppContext,
     ) -> Command {
         self.dirty = true;
-        self.set_selected(self.source_path.clone(), self.source_git_status, con);
+        self.set_selected(
+            self.source_path.clone(),
+            self.source_git_status,
+            self.merge_base.clone(),
+            con,
+        );
         Command::empty()
     }
 
@@ -565,7 +595,7 @@ impl PanelState for PreviewState {
             Internal::panel_left | Internal::panel_left_no_open if self.left_diff => {
                 // back to the diff, on the hunk of the selected line
                 let line_number = self.preview.get_selected_line_number();
-                self.preview = Preview::diff(self.preview_path(), con);
+                self.preview = Preview::diff(self.preview_path(), self.merge_base.as_ref(), con);
                 if let Some(number) = line_number {
                     self.preview.try_select_line_number(number);
                 }
@@ -583,8 +613,12 @@ impl PanelState for PreviewState {
             {
                 // dive into the file, at the selected line
                 let line_number = self.preview.get_selected_line_number();
-                self.preview =
-                    Preview::unfiltered_text(self.preview_path(), self.preview_git_status(), con);
+                self.preview = Preview::unfiltered_text(
+                    self.preview_path(),
+                    self.preview_git_status(),
+                    self.merge_base.as_ref(),
+                    con,
+                );
                 if let Some(number) = line_number {
                     self.preview.try_select_line_number(number);
                 }

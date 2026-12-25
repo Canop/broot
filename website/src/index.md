@@ -23,7 +23,7 @@ That's what makes it usable where the old `tree` command would produce pages of 
 
 As you sometimes want to see ignored files, or hidden ones, you'll soon get used to the <kbd>alt</kbd><kbd>i</kbd> and <kbd>alt</kbd><kbd>h</kbd> shortcuts to toggle those visibilities.
 
-(you can ignore them though, see [documentation](../navigation/#toggles)).
+(you can ignore them though, see [documentation](../tree_view)).
 
 # Find a directory then cd
 

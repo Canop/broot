@@ -136,6 +136,18 @@ Toggling off either `:gs` or `:gf` removes all git information.
 
 With [some customization](https://dystroy.org/blog/gg/) you have the perfect tool for reviewing your changes before a commit.
 
+## Review a branch
+
+Launch broot with `br --git-base main` to see what changed since the current branch diverged from `main`, instead of since the last commit.
+
+Both commits and uncommitted changes are included, but not the commits made on `main` since the divergence.
+
+Statuses, line counts, and [diff previews](../panels/#diff-preview) are then all relative to this point, which is reminded on the top line, for example `(main → my-branch)`. `A` is for files which aren't in `main` at this point and `M` for modified ones, whether the changes are committed, staged, or neither.
+
+You may give another branch, a tag, or a commit. When a repository doesn't have it, broot refuses to open it. Outside of any repository, this option has no effect.
+
+This option implies `-gg`.
+
 # Auto-Refresh
 
 With `:toggle_watch`) (shortcut: `:watch`) you can ask broot to watch for changes in the current directory and its descendants, and to automatically refresh the view.

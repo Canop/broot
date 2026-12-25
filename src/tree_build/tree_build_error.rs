@@ -1,10 +1,18 @@
-use std::path::PathBuf;
+use {
+    crate::git::GitError,
+    std::path::PathBuf,
+};
 
 #[derive(thiserror::Error, Debug)]
 // Note: the error messages are markdown, rendered with termimad by [`ProgramError::report`] or in the status line
 pub enum TreeBuildError {
     #[error("File not found: `{}`", .path.display())]
     FileNotFound { path: PathBuf },
+    #[error("Git error: {source}")]
+    Git {
+        #[from]
+        source: GitError,
+    },
     #[error("Task Interrupted")]
     Interrupted,
     #[error("Invalid UTF-8 in `{}`", .path.display())]

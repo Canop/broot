@@ -81,9 +81,11 @@ impl App {
         if let Some(path) = con.initial_file.as_ref() {
             // open initial_file in preview
             let git_status = panels.state().selection().and_then(|sel| sel.git_status);
+            let merge_base = panels.state().merge_base().cloned();
             let preview_state = Box::new(PreviewState::new(
                 path.clone(),
                 git_status,
+                merge_base,
                 InputPattern::none(),
                 None,
                 con.initial_tree_options.clone(),

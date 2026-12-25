@@ -13,6 +13,7 @@ use {
             FileGitStatuses,
             IgnoreChain,
             Ignorer,
+            MergeBase,
         },
         path::Directive,
         pattern::Candidate,
@@ -83,6 +84,7 @@ pub struct TreeBuilder<'c> {
     subpath_offset: usize,
     total_search: bool,
     git_ignorer: Ignorer,
+    merge_base: Option<MergeBase>,
     file_git_statuses: Option<FileGitStatuses>,
     con: &'c AppContext,
     pub matches_max: Option<usize>, // optional hard limit
@@ -101,8 +103,15 @@ impl<'c> TreeBuilder<'c> {
         let subpath_offset = path.components().count();
         let mut git_ignorer = time!(Ignorer::default());
         let root_ignore_chain = git_ignorer.root_chain(&path);
+        let mut merge_base = None;
         let file_git_statuses = if options.filter_by_git_status || options.show_git_file_info {
-            time!("read file git statuses", FileGitStatuses::from_root(&path),)
+            if let Some(revision) = &options.git_base {
+                merge_base = MergeBase::resolve_at(&path, revision)?;
+            }
+            time!(
+                "read file git statuses",
+                FileGitStatuses::from_root(&path, merge_base.as_ref()),
+            )
         } else {
             None
         };
@@ -129,6 +138,7 @@ impl<'c> TreeBuilder<'c> {
             subpath_offset,
             total_search: true, // we'll set it to false if we don't look at all children
             git_ignorer,
+            merge_base,
             file_git_statuses,
             con,
             trim_root,
@@ -558,6 +568,7 @@ impl<'c> TreeBuilder<'c> {
             scroll: 0,
             total_search: self.total_search,
             git_status: ComputationResult::None,
+            merge_base: self.merge_base,
             build_report: self.report,
         };
         tree.after_lines_changed();

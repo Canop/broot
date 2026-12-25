@@ -5,6 +5,7 @@ mod git_error;
 mod ignore;
 mod line_marks;
 mod line_stats;
+mod merge_base;
 mod tracked_change;
 mod tree_git_status;
 mod work_tree_comparison;
@@ -29,6 +30,7 @@ pub use {
         LineMarks,
     },
     line_stats::LineStats,
+    merge_base::MergeBase,
     tree_git_status::TreeGitStatus,
     work_tree_comparison::WorkTreeComparison,
 };

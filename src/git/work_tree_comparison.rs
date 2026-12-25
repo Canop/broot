@@ -6,6 +6,7 @@ use {
         FileGitStatus,
         GitError,
         LineStats,
+        MergeBase,
         diff::hunks,
         tracked_change::TrackedChange,
     },
@@ -25,6 +26,7 @@ use {
             },
             platform::prepare_diff::Operation,
         },
+        diff::index::ChangeRef,
         dir::walk::{
             CollapsedEntriesEmissionMode,
             EmissionMode,
@@ -35,11 +37,14 @@ use {
             Item,
             Submodule,
             UntrackedFiles,
+            tree_index::TrackRenames,
         },
     },
     rustc_hash::FxHashMap,
     std::{
         collections::hash_map::Entry,
+        convert::Infallible,
+        ops::ControlFlow,
         path::{
             Path,
             PathBuf,
@@ -47,32 +52,51 @@ use {
     },
 };
 
+/// The version, in the base tree, of a file renamed since
+struct RenameSource {
+    rela_path: BString,
+    blob_id: ObjectId,
+    kind: EntryKind,
+}
+
 /// A comparison of the worktree of a repository to a base tree
 pub struct WorkTreeComparison {
     repo: Repository,
     workdir: PathBuf,
     base_tree_id: ObjectId,
+    base_is_head: bool,
 }
 
 impl WorkTreeComparison {
-    /// Compare the worktree to HEAD
-    pub fn with_head(repo: Repository) -> Result<Self, GitError> {
+    /// Compare the worktree to the merge base or, when there's none, to HEAD
+    pub fn new(
+        repo: Repository,
+        merge_base: Option<&MergeBase>,
+    ) -> Result<Self, GitError> {
         let workdir = repo
             .workdir()
             .ok_or(GitError::BareRepository)?
             .to_path_buf();
-        // the tree is empty when the branch has no commit yet
-        let base_tree_id = repo.head_tree_id_or_empty().map_err(Box::new)?.detach();
+        let base_tree_id = match merge_base {
+            Some(merge_base) => repo.find_commit(merge_base.commit_id)?.tree_id()?.detach(),
+            // the tree is empty when the branch has no commit yet
+            None => repo.head_tree_id_or_empty().map_err(Box::new)?.detach(),
+        };
         Ok(Self {
             repo,
             workdir,
             base_tree_id,
+            base_is_head: merge_base.is_none(),
         })
     }
 
-    /// Compare to HEAD the worktree containing the given path
-    pub fn with_head_at(path: &Path) -> Result<Self, GitError> {
-        Self::with_head(super::discover(path)?)
+    /// Compare the worktree containing the path to the merge base or,
+    /// when there's none, to HEAD
+    pub fn at(
+        path: &Path,
+        merge_base: Option<&MergeBase>,
+    ) -> Result<Self, GitError> {
+        Self::new(super::discover(path)?, merge_base)
     }
 
     /// Return the statuses of the files of the tree rooted at `root`, by
@@ -109,13 +133,24 @@ impl WorkTreeComparison {
             let Some(status) = FileGitStatus::from_item(&item) else {
                 continue;
             };
+            let status = if self.base_is_head {
+                status
+            } else {
+                status.ignoring_staging()
+            };
             let path = self.workdir.join(gix::path::from_bstr(item.location()));
             match statuses.entry(path) {
                 Entry::Vacant(e) => {
                     e.insert(status);
                 }
                 Entry::Occupied(mut e) => {
-                    if status.rank() > e.get().rank() {
+                    let old_status = *e.get();
+                    let is_better = if self.base_is_head {
+                        status.rank() > old_status.rank()
+                    } else {
+                        status.rank_ignoring_staging() > old_status.rank_ignoring_staging()
+                    };
+                    if is_better {
                         e.insert(status);
                     }
                 }
@@ -190,9 +225,20 @@ impl WorkTreeComparison {
         let rela_bstr = gix::path::to_unix_separators_on_windows(gix::path::into_bstr(rela_path));
         let null = self.repo.object_hash().null();
         let base_tree = self.repo.find_tree(self.base_tree_id)?;
-        let (old_id, old_kind) = match base_tree.lookup_entry_by_path(rela_path)? {
-            Some(entry) => (entry.object_id(), entry.mode().kind()),
-            None => (null, EntryKind::Blob), // not in the base tree: everything is added
+        let base_entry = base_tree.lookup_entry_by_path(rela_path)?;
+        let rename_source = if base_entry.is_none() {
+            self.rename_source(rela_bstr.as_ref()).unwrap_or_else(|e| {
+                warn!("can't look for the source of {rela_path:?}: {e}");
+                None
+            })
+        } else {
+            None
+        };
+        let (old_path, old_id, old_kind) = match (&base_entry, &rename_source) {
+            (Some(entry), _) => (rela_bstr.as_ref(), entry.object_id(), entry.mode().kind()),
+            (None, Some(source)) => (source.rela_path.as_ref(), source.blob_id, source.kind),
+            // not in the base tree: everything is added
+            (None, None) => (rela_bstr.as_ref(), null, EntryKind::Blob),
         };
         let mut cache = self
             .repo
@@ -202,7 +248,7 @@ impl WorkTreeComparison {
             .set_resource(
                 old_id,
                 old_kind,
-                rela_bstr.as_ref(),
+                old_path,
                 ResourceKind::OldOrSource,
                 &self.repo,
             )
@@ -246,9 +292,55 @@ impl WorkTreeComparison {
         }
         Ok(FileDiff {
             path: path.to_path_buf(),
+            source_path: rename_source.map(|source| gix::path::from_bstring(source.rela_path)),
             content,
             line_stats,
         })
+    }
+
+    /// Find the file of the base tree which was renamed, in the index, to
+    /// the given path. Return None when the file isn't a renamed one.
+    fn rename_source(
+        &self,
+        rela_path: &BStr,
+    ) -> Result<Option<RenameSource>, GitError> {
+        let index = self.repo.index_or_empty().map_err(Box::new)?;
+        if index.entry_by_path(rela_path).is_none() {
+            return Ok(None);
+        }
+        let mut source = None;
+        self.repo
+            .tree_index_status(
+                &self.base_tree_id,
+                &index,
+                None,
+                TrackRenames::AsConfigured,
+                |change, _, _| {
+                    if let ChangeRef::Rewrite {
+                        source_location,
+                        source_entry_mode,
+                        source_id,
+                        location,
+                        ..
+                    } = change
+                    {
+                        if location.as_ref() == rela_path {
+                            source =
+                                source_entry_mode
+                                    .to_tree_entry_mode()
+                                    .map(|mode| RenameSource {
+                                        rela_path: source_location.into_owned(),
+                                        blob_id: source_id.into_owned(),
+                                        kind: mode.kind(),
+                                    });
+                            return Ok(ControlFlow::Break(()));
+                        }
+                    }
+                    Ok::<_, Infallible>(ControlFlow::Continue(()))
+                },
+            )
+            .map_err(Box::new)?;
+        Ok(source)
     }
 
     /// Prepare a git status of the worktree and index against the base tree

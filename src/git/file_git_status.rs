@@ -13,13 +13,14 @@ use gix::{
 pub enum FileGitStatus {
     /// untracked
     New,
-    /// staged, absent from HEAD
+    /// tracked, absent from the base
     Added,
     /// staged modification, worktree identical to the index
     Staged,
-    /// modified in the worktree (staged or not)
+    /// modified in the worktree (staged or not) or, when the base isn't
+    /// HEAD, since the base
     Modified,
-    /// staged rename
+    /// renamed in the index
     Renamed,
     Conflicted,
     Ignored,
@@ -65,7 +66,7 @@ impl FileGitStatus {
             Self::Other => '?',
         }
     }
-    /// Return whether the file has changes since the last commit
+    /// Return whether the file has changes since the base
     pub fn has_diff(self) -> bool {
         matches!(
             self,
@@ -73,7 +74,7 @@ impl FileGitStatus {
         )
     }
     /// Return the precedence of the status, used when a path has both a
-    /// HEAD->index and an index->worktree change
+    /// base->index and an index->worktree change
     pub fn rank(self) -> u8 {
         match self {
             Self::Conflicted => 7,
@@ -83,6 +84,23 @@ impl FileGitStatus {
             Self::Staged | Self::Added => 3,
             Self::Ignored => 2,
             Self::Other => 1,
+        }
+    }
+    /// Return the status to use when the base isn't HEAD: whether a
+    /// change is staged isn't relevant then
+    pub fn ignoring_staging(self) -> Self {
+        match self {
+            Self::Staged => Self::Modified,
+            status => status,
+        }
+    }
+    /// Return the precedence of the status when the base isn't HEAD: a
+    /// file absent from the base is added, even when modified since
+    pub fn rank_ignoring_staging(self) -> u8 {
+        match self {
+            Self::Conflicted => 9,
+            Self::Added => 8,
+            status => status.rank(),
         }
     }
 }

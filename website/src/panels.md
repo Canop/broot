@@ -53,11 +53,15 @@ Hopefully [this blog post](https://dystroy.org/blog/broot-c-search/) should make
 
 ## Diff preview
 
-When [git statuses](../tree_view/#git-information) are displayed, a file with a git change (modified, staged, added, renamed, or in conflict) is previewed as a unified diff between the working tree and the last commit:
+When [git statuses](../tree_view/#git-information) are displayed, a file with a git change (modified, staged, added, renamed, or in conflict) is previewed as a unified diff between the working tree and the last commit (or the [`--git-base`](../tree_view/#review-a-branch)):
 
 * <kbd>tab</kbd> and <kbd>shift</kbd><kbd>tab</kbd> jump from change to change
 * typing a pattern filters the diff, and <kbd>tab</kbd> then jumps from match to match
 * <kbd>ctrl</kbd><kbd>→</kbd> opens the file at the selected change, and <kbd>ctrl</kbd><kbd>←</kbd> brings you back to the diff
+
+A renamed file is compared to the original one, whose path is displayed on the title line.
+
+When there's no changed line to show (file only renamed, mode change, binary file), the content of the file is displayed instead of the diff.
 
 The `:preview_diff` verb shows this diff for any file, and `:preview_text` shows the plain content instead.
 

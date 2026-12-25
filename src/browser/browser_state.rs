@@ -6,6 +6,7 @@ use {
         flag::Flag,
         git::{
             self,
+            MergeBase,
             TreeGitStatus,
         },
         path::{self, PathAnchor},
@@ -260,6 +261,10 @@ impl PanelState for BrowserState {
         Some(selection)
     }
 
+    fn merge_base(&self) -> Option<&MergeBase> {
+        self.displayed_tree().merge_base.as_ref()
+    }
+
     fn tree_options(&self) -> TreeOptions {
         self.displayed_tree().options.clone()
     }
@@ -458,6 +463,7 @@ impl PanelState for BrowserState {
                         self.displayed_tree().options.clone(),
                         PanelPurpose::None,
                         con,
+                        None,
                         HDir::Left,
                     )
                 } else {
@@ -482,6 +488,7 @@ impl PanelState for BrowserState {
                         self.displayed_tree().options.clone(),
                         purpose,
                         con,
+                        self.displayed_tree().merge_base.clone(),
                         HDir::Right,
                     )
                 } else {
@@ -666,6 +673,7 @@ impl PanelState for BrowserState {
                             tree_options,
                             purpose,
                             con,
+                            None,
                             HDir::Right,
                         )
                     } else {
@@ -677,6 +685,7 @@ impl PanelState for BrowserState {
                             tree_options,
                             PanelPurpose::None,
                             con,
+                            None,
                             HDir::Right,
                         )
                     }
@@ -822,8 +831,8 @@ impl PanelState for BrowserState {
                 }
             }
         } else if self.displayed_tree().is_missing_git_status_computation() {
-            let root_path = self.displayed_tree().root();
-            let git_status = TreeGitStatus::of_dir(root_path, dam);
+            let tree = self.displayed_tree();
+            let git_status = TreeGitStatus::of_dir(tree.root(), tree.merge_base.as_ref(), dam);
             self.displayed_tree_mut().git_status = git_status;
         } else {
             self.displayed_tree_mut()

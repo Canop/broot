@@ -28,7 +28,7 @@ use {
 };
 
 const NAME: &str = "nushell";
-const VERSION: &str = "8";
+const VERSION: &str = "9";
 
 const NU_FUNC: &str = r#"
 # Launch broot
@@ -51,6 +51,7 @@ export def --env main [
     --show-git-info(-g)             # Show git statuses on files and stats on repo
     --no-show-git-info(-G)          # Don't show git statuses on files and stats on repo
     --git-status                    # Only show files having an interesting git status, including hidden ones
+    --git-base: string              # Compare to the commit where the current branch diverged from this branch, tag or commit
     --hidden(-h)                    # Show hidden files
     --listen: string                # Listen for commands on a given linux socket
     --listen-auto                   # Listen for commands on a random linux socket
@@ -92,6 +93,7 @@ export def --env main [
     if $show_git_info { $args = ($args | append $'--show-git-info') }
     if $no_show_git_info { $args = ($args | append $'--no-show-git-info') }
     if $git_status { $args = ($args | append $'--git-status') }
+    if $git_base != null { $args = ($args | append $'--git-base=($git_base)') }
     if $hidden { $args = ($args | append $'--hidden') }
     if $no_hidden { $args = ($args | append $'--no-hidden') }
     if $height != null { $args = ($args | append $'--height=($height)') }
@@ -153,6 +155,7 @@ export extern broot [
     --show-git-info(-g)             # Show git statuses on files and stats on repo
     --no-show-git-info(-G)          # Don't show git statuses on files and stats on repo
     --git-status                    # Only show files having an interesting git status, including hidden ones
+    --git-base: string              # Compare to the commit where the current branch diverged from this branch, tag or commit
     --hidden(-h)                    # Show hidden files
     --no-hidden(-H)                 # Don't show hidden files
     --height: int                   # Height (if you don't want to fill the screen or for file export)

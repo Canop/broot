@@ -4,7 +4,10 @@ use {
         command::*,
         display::*,
         flag::Flag,
-        git::FileGitStatus,
+        git::{
+            FileGitStatus,
+            MergeBase,
+        },
         help::HelpState,
         pattern::*,
         preview::*,
@@ -1019,6 +1022,7 @@ pub trait PanelState {
                 state: Box::new(PreviewState::new(
                     path.to_path_buf(),
                     git_status,
+                    self.merge_base().cloned(),
                     self.file_pattern_for_preview().unwrap_or_else(InputPattern::none),
                     preferred_mode,
                     self.tree_options(),
@@ -1069,6 +1073,11 @@ pub trait PanelState {
         con: &AppContext,
     ) -> Command; // FIXME this command is never used
 
+    /// What the git statuses and diffs are relative to, None for HEAD
+    fn merge_base(&self) -> Option<&MergeBase> {
+        None
+    }
+
     fn tree_options(&self) -> TreeOptions;
 
     /// Build a cmdResult in response to a command being a change of
@@ -1115,11 +1124,12 @@ pub trait PanelState {
     }
 
     /// Set the file to preview, with its git status when displayed
-    /// in the source panel
+    /// in the source panel, and the merge base it's relative to, if any
     fn set_selected(
         &mut self,
         _path: PathBuf,
         _git_status: Option<FileGitStatus>,
+        _merge_base: Option<MergeBase>,
         _con: &AppContext,
     ) {
         // this function is useful for preview states

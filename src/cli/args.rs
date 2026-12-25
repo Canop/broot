@@ -63,6 +63,10 @@ pub struct Args {
     /// Only show files having an interesting git status, including hidden ones (same as -gg)
     pub git_status: bool,
 
+    /// Compare to the commit where the current branch diverged from this branch, tag or commit (implies -gg)
+    #[arg(long, value_name = "REF")]
+    pub git_base: Option<String>,
+
     #[arg(short = 'h', long)]
     /// Show hidden files
     pub hidden: bool,

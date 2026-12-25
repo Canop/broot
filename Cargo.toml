@@ -33,7 +33,7 @@ deser-hjson = "2.2.6"
 directories = "4.0"
 file-size = "1.0.3"
 flate2 = "1.0"
-gix = { version = "0.87", default-features = false, features = ["sha1", "status", "blob-diff", "max-performance-safe"] }
+gix = { version = "0.87", default-features = false, features = ["sha1", "status", "blob-diff", "revision", "max-performance-safe"] }
 glob = "0.3"
 icy_sixel = { version = "0.5", optional = true }
 id-arena = "2.2.1"

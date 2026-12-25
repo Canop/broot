@@ -15,12 +15,30 @@ pub enum GitError {
     Discover(Box<gix::discover::Error>),
     #[error("path out of the worktree")]
     PathOutOfWorktree(#[from] std::path::StripPrefixError),
+    #[error("no commit found for `{revision}` in this repository")]
+    RevisionNotFound {
+        revision: String,
+        source: Box<gix::revision::spec::parse::single::Error>,
+    },
+    #[error("can't compare HEAD to `{revision}`: {source}")]
+    MergeBase {
+        revision: String,
+        source: Box<gix::repository::merge_base::Error>,
+    },
+    #[error(transparent)]
+    HeadId(#[from] Box<gix::reference::head_id::Error>),
+    #[error(transparent)]
+    CommitTree(#[from] gix::objs::decode::Error),
     #[error(transparent)]
     HeadTree(#[from] Box<gix::reference::head_tree_id::Error>),
     #[error(transparent)]
     Status(#[from] Box<gix::status::Error>),
     #[error(transparent)]
     StatusIter(#[from] Box<gix::status::into_iter::Error>),
+    #[error(transparent)]
+    Index(#[from] Box<gix::worktree::open_index::Error>),
+    #[error(transparent)]
+    TreeIndex(#[from] Box<gix::status::tree_index::Error>),
     #[error(transparent)]
     FindTree(#[from] gix::object::find::existing::with_conversion::Error),
     #[error(transparent)]

@@ -114,7 +114,7 @@ The solution is to tell broot not to automatically enter the directory. It will 
 
 If your system doesn't have a standard file opener, you can rebind <kbd>enter</kbd> to the program of your choice.
 
-* [change standard file opening](../tricks/#change-standard-file-opening)
+* [change standard file opening](../tricks/#change-file-opening)
 
 # Everything feels slow
 

@@ -2,6 +2,7 @@ use {
     super::{
         GitError,
         LineStats,
+        MergeBase,
         WorkTreeComparison,
         closest_repo_dir,
     },
@@ -23,13 +24,18 @@ use {
     termimad::crossbeam::channel::bounded,
 };
 
-/// The computations, finished or in progress, by repository path
-static CACHE: Lazy<Mutex<FxHashMap<PathBuf, Computation<TreeGitStatus>>>> =
+/// A repository path, and the merge base the worktree is compared to, if any
+type CacheKey = (PathBuf, Option<MergeBase>);
+
+/// The computations, finished or in progress
+static CACHE: Lazy<Mutex<FxHashMap<CacheKey, Computation<TreeGitStatus>>>> =
     Lazy::new(|| Mutex::new(FxHashMap::default()));
 
 #[derive(Debug, Clone)]
 pub struct TreeGitStatus {
     pub current_branch_name: Option<String>,
+    /// the revision given to find the merge base, if any
+    pub compared_revision: Option<String>,
     pub line_stats: LineStats,
     /// commits of HEAD not in the upstream branch (0 when there's no upstream)
     pub ahead: usize,
@@ -39,6 +45,7 @@ pub struct TreeGitStatus {
 
 impl TreeGitStatus {
     /// Return the status of the repository containing the given path,
+    /// compared to the merge base or, when there's none, to HEAD,
     /// from the cache or by launching or joining a computation.
     ///
     /// Return as soon as the dam has an event: the computation then goes
@@ -46,12 +53,14 @@ impl TreeGitStatus {
     #[allow(clippy::missing_panics_doc)] // panics if the mutex is poisoned (in which case it's better)
     pub fn of_dir(
         path: &Path,
+        merge_base: Option<&MergeBase>,
         dam: &mut Dam,
     ) -> ComputationResult<Self> {
         match closest_repo_dir(path) {
             None => ComputationResult::None,
             Some(repo_path) => {
-                let comp = CACHE.lock().unwrap().get(&repo_path).map(|c| (*c).clone());
+                let key = (repo_path, merge_base.cloned());
+                let comp = CACHE.lock().unwrap().get(&key).map(|c| (*c).clone());
                 match comp {
                     Some(Computation::Finished(comp_res)) => {
                         // already computed
@@ -76,13 +85,13 @@ impl TreeGitStatus {
                         CACHE
                             .lock()
                             .unwrap()
-                            .insert(repo_path.clone(), Computation::InProgress(r));
+                            .insert(key.clone(), Computation::InProgress(r));
                         dam.try_compute(move || {
-                            let comp_res = Self::compute(&repo_path);
+                            let comp_res = Self::compute(&key.0, key.1.as_ref());
                             CACHE
                                 .lock()
                                 .unwrap()
-                                .insert(repo_path.clone(), Computation::Finished(comp_res.clone()));
+                                .insert(key, Computation::Finished(comp_res.clone()));
                             if let Err(e) = s.send(comp_res.clone()) {
                                 debug!("error while sending comp result: {e:?}");
                             }
@@ -103,10 +112,13 @@ impl TreeGitStatus {
         CACHE.lock().unwrap().clear();
     }
 
-    fn compute(repo_path: &Path) -> ComputationResult<Self> {
+    fn compute(
+        repo_path: &Path,
+        merge_base: Option<&MergeBase>,
+    ) -> ComputationResult<Self> {
         match gix::open(repo_path) {
             Ok(git_repo) => {
-                let tree_git_status = time!(Self::from(&git_repo));
+                let tree_git_status = time!(Self::from(&git_repo, merge_base));
                 match tree_git_status {
                     Some(gs) => ComputationResult::Done(gs),
                     None => ComputationResult::None,
@@ -119,7 +131,10 @@ impl TreeGitStatus {
         }
     }
 
-    fn from(repo: &Repository) -> Option<Self> {
+    fn from(
+        repo: &Repository,
+        merge_base: Option<&MergeBase>,
+    ) -> Option<Self> {
         let current_branch_name = match repo.head_name() {
             Ok(Some(name)) => Some(name.shorten().to_string()),
             Ok(None) => repo.head_id().ok().map(|id| id.shorten_or_id().to_string()),
@@ -128,7 +143,7 @@ impl TreeGitStatus {
                 None
             }
         };
-        let line_stats = WorkTreeComparison::with_head(repo.clone())
+        let line_stats = WorkTreeComparison::new(repo.clone(), merge_base)
             .and_then(|comparison| comparison.line_stats());
         let line_stats = match line_stats {
             Ok(line_stats) => line_stats,
@@ -141,6 +156,7 @@ impl TreeGitStatus {
         let (ahead, behind) = ahead_behind(repo).unwrap_or((0, 0));
         Some(Self {
             current_branch_name,
+            compared_revision: merge_base.map(|merge_base| merge_base.revision.clone()),
             line_stats,
             ahead,
             behind,

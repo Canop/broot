@@ -123,7 +123,7 @@ pub struct Line {
 pub struct TextView {
     pub path: PathBuf,
     pub pattern: InputPattern,
-    /// the changes of the lines since the last commit
+    /// the changes of the lines since the base
     pub git_marks: Option<LineMarks>,
     lines: Vec<DisplayLine>,
     /// the file, when lines aren't kept in memory

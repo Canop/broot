@@ -3,7 +3,10 @@ use {
     crate::{
         app::AppContext,
         file_sum::FileSum,
-        git::TreeGitStatus,
+        git::{
+            MergeBase,
+            TreeGitStatus,
+        },
         task_sync::{
             ComputationResult,
             Dam,
@@ -38,6 +41,7 @@ pub struct Tree {
     pub scroll: usize, // the number of lines at the top hidden because of scrolling
     pub total_search: bool, // whether the search was made on all children
     pub git_status: ComputationResult<TreeGitStatus>,
+    pub merge_base: Option<MergeBase>, // what git statuses are relative to, HEAD if none
     pub build_report: BuildReport,
 }
 
@@ -61,6 +65,7 @@ impl Tree {
         let selected_path = self.selected_line().path.to_path_buf();
         mem::swap(&mut self.lines, &mut tree.lines);
         self.git_status = tree.git_status;
+        self.merge_base = tree.merge_base;
         self.scroll = self.scroll.min(self.lines.len().saturating_sub(page_height));
         if !self.try_select_path(&selected_path) && self.selection >= self.lines.len() {
             self.selection = 0;

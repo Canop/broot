@@ -50,6 +50,9 @@ pub enum FileDiffContent {
 #[derive(Debug, Clone)]
 pub struct FileDiff {
     pub path: PathBuf,
+    /// path in the old version, relative to the worktree root, when the
+    /// file was renamed
+    pub source_path: Option<PathBuf>,
     pub content: FileDiffContent,
     pub line_stats: LineStats,
 }

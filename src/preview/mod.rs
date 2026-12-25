@@ -30,6 +30,6 @@ pub enum PreviewMode {
     /// Show the content with ANSI escape codes
     Tty,
 
-    /// show the changes of the file since the last commit
+    /// show the changes of the file since the base
     Diff,
 }

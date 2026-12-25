@@ -50,6 +50,10 @@ For example, to show files that aren't usually displayed, and also to show sizes
 They can also be used as verbs in the application.
 Instead of launching broot as `br -shi`, you could, when in broot, type a space or colon then `-shi` and <kbd>enter</kbd>.
 
+## the `--git-base` launch argument
+
+`br --git-base main` shows all the changes of the current branch, uncommitted ones included. See [Review a branch](../tree_view/#review-a-branch).
+
 ## the `--outcmd` launch argument
 
 Some external commands can't be executed from a program.

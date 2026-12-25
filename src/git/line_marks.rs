@@ -4,6 +4,7 @@ use {
         FileDiffContent,
         GitError,
         Hunk,
+        MergeBase,
         WorkTreeComparison,
     },
     crate::app::LineNumber,
@@ -11,7 +12,7 @@ use {
     std::path::Path,
 };
 
-/// How a line of the current version of a file differs from the last commit
+/// How a line of the current version of a file differs from the base
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineMark {
     Added,
@@ -33,7 +34,7 @@ impl LineMark {
     }
 }
 
-/// The marks of the lines of a file changed since the last commit
+/// The marks of the lines of a file changed since the base
 #[derive(Debug, Clone, Default)]
 pub struct LineMarks {
     marks: FxHashMap<LineNumber, LineMark>,
@@ -41,8 +42,12 @@ pub struct LineMarks {
 
 impl LineMarks {
     /// Compute the marks of the file, empty when it has no textual change
-    pub fn of_file(path: &Path) -> Result<Self, GitError> {
-        let diff = WorkTreeComparison::with_head_at(path)?.file_diff(path, 0)?;
+    /// since the merge base or, when there's none, since HEAD
+    pub fn of_file(
+        path: &Path,
+        merge_base: Option<&MergeBase>,
+    ) -> Result<Self, GitError> {
+        let diff = WorkTreeComparison::at(path, merge_base)?.file_diff(path, 0)?;
         Ok(match &diff.content {
             FileDiffContent::Text(hunks) => Self::from_hunks(hunks),
             FileDiffContent::Binary | FileDiffContent::Unchanged => Self::default(),

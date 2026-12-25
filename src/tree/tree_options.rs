@@ -34,6 +34,7 @@ pub struct TreeOptions {
     pub show_permissions: bool, // show classic rwx unix permissions (only on unix)
     pub respect_git_ignore: bool, // hide files as requested by .gitignore ?
     pub filter_by_git_status: bool, // only show files whose git status is not nul
+    pub git_base: Option<String>, // compare to the merge base with this revision
     pub pattern: InputPattern, // an optional filtering/scoring pattern
     pub date_time_format: &'static str,
     pub sort: Sort,
@@ -56,6 +57,7 @@ impl TreeOptions {
             show_permissions: self.show_permissions,
             respect_git_ignore: self.respect_git_ignore,
             filter_by_git_status: self.filter_by_git_status,
+            git_base: self.git_base.clone(),
             show_git_file_info: self.show_git_file_info,
             show_device_id: self.show_device_id,
             show_root_fs: self.show_root_fs,
@@ -172,12 +174,15 @@ impl TreeOptions {
             (false, false) => 0,
         };
         level = level.saturating_add(cli_args.show_git_info).min(2);
-        if cli_args.git_status {
+        if cli_args.git_status || cli_args.git_base.is_some() {
             level = 2;
         }
         level = level.saturating_sub(cli_args.no_show_git_info);
         self.show_git_file_info = level >= 1;
         self.filter_by_git_status = level == 2;
+        if cli_args.git_base.is_some() {
+            self.git_base.clone_from(&cli_args.git_base);
+        }
         if cli_args.hidden {
             self.show_hidden = true;
         } else if cli_args.no_hidden {
@@ -252,6 +257,7 @@ impl Default for TreeOptions {
             show_permissions: false,
             respect_git_ignore: true,
             filter_by_git_status: false,
+            git_base: None,
             pattern: InputPattern::none(),
             date_time_format: "%Y/%m/%d %R",
             sort: Sort::None,

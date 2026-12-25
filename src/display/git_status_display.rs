@@ -29,6 +29,15 @@ fn ahead_behind_string(status: &TreeGitStatus) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// Return the name of the branch, preceded by the compared revision if any: "main → dev"
+fn branch_string(status: &TreeGitStatus) -> Option<String> {
+    let branch = status.current_branch_name.as_ref()?;
+    Some(match &status.compared_revision {
+        Some(revision) => format!("{revision} → {branch}"),
+        None => branch.clone(),
+    })
+}
+
 impl<'a, 's> GitStatusDisplay<'a, 's> {
     pub fn from(
         status: &'a TreeGitStatus,
@@ -37,7 +46,7 @@ impl<'a, 's> GitStatusDisplay<'a, 's> {
     ) -> Self {
         let mut show_branch = false;
         let mut width = 0;
-        if let Some(branch) = &status.current_branch_name {
+        if let Some(branch) = branch_string(status) {
             let branch_width = branch.chars().count();
             if branch_width < available_width {
                 width += branch_width;
@@ -87,14 +96,18 @@ impl<'a, 's> GitStatusDisplay<'a, 's> {
     {
         if self.show_branch {
             cond_bg!(branch_style, self, selected, self.skin.git_branch);
-            if let Some(name) = &self.status.current_branch_name {
+            if let Some(name) = branch_string(self.status) {
                 if self.show_wide {
-                    cw.queue_str(branch_style, " ᚜ ")?;
+                    cw.queue_str(branch_style, " (")?;
                 } else {
                     cw.queue_char(branch_style, ' ')?;
                 }
-                cw.queue_str(branch_style, name)?;
-                cw.queue_char(branch_style, ' ')?;
+                cw.queue_str(branch_style, &name)?;
+                if self.show_wide {
+                    cw.queue_str(branch_style, ") ")?;
+                } else {
+                    cw.queue_char(branch_style, ' ')?;
+                }
             }
         }
         if self.show_ahead_behind {

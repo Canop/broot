@@ -10,6 +10,10 @@
 - fix a crash on page down in an empty trash
 - fix the filesystems panel acting on the wrong mount when filtered - Fix #1238
 - the `+N-M` line counts of the root line now include staged changes
+- `--git-base main` shows the changes made since the current branch diverged from `main`: statuses, line counts, and diff preview
+- the diff preview of a renamed file is relative to the original file, whose path is displayed
+- a file with a git change but no changed line to show (pure rename, mode change, binary) is previewed by its content rather than by an empty diff
+- the branch name is displayed between parentheses instead of after a `᚜`
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12

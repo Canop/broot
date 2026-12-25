@@ -614,11 +614,16 @@ impl AppPanelsAndInputs {
             let preview_state = self.panels.panels[preview_idx].state();
             let old_path = preview_state.selected_path();
             let old_git_status = preview_state.selection().and_then(|sel| sel.git_status);
-            if refresh || Some(path) != old_path || git_status != old_git_status {
+            let merge_base = self.state().merge_base().cloned();
+            if refresh
+                || Some(path) != old_path
+                || git_status != old_git_status
+                || merge_base.as_ref() != preview_state.merge_base()
+            {
                 let path = path.to_path_buf();
                 self.panels.panels[preview_idx]
                     .mut_state()
-                    .set_selected(path, git_status, con);
+                    .set_selected(path, git_status, merge_base, con);
             }
         }
         let new_input = self.panels.panels[preview_idx].state().get_starting_input();
