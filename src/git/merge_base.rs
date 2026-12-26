@@ -123,6 +123,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let repo = gix::init(&root).unwrap();
+        // the local configuration prevails over the one of the user
+        fs::write(repo.git_dir().join("config"), "[diff]\n\trenames = true\n").unwrap();
         let content = "1\n2\n3\n4\n5\n6\n";
         let fork_id = commit(
             &repo,
