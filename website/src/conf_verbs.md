@@ -704,7 +704,7 @@ internal = "focus ~/dev"
 
 # cmd execution
 
-The `cmd` argument lets you define a sequence, just like the one you give to broot with [the `--cmd` argument](../launch/#the-cmd-launch-argument).
+The `cmd` argument lets you define a sequence, just like the one you give to broot with [the `--cmd` argument](../launch/#the---cmd-launch-argument).
 
 Such a sequence can contain some searches, some calls to internals, some calls to already defined external based verbs.
 

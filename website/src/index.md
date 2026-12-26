@@ -23,7 +23,7 @@ That's what makes it usable where the old `tree` command would produce pages of 
 
 As you sometimes want to see ignored files, or hidden ones, you'll soon get used to the <kbd>alt</kbd><kbd>i</kbd> and <kbd>alt</kbd><kbd>h</kbd> shortcuts to toggle those visibilities.
 
-(you can ignore them though, see [documentation](../tree_view)).
+(you can ignore them though, see [documentation](tree_view)).
 
 # Find a directory then cd
 
@@ -67,7 +67,7 @@ Once the file you want is selected you can
 
 * hit <kbd>enter</kbd> (or double-click) to open it in your system's default program
 * hit <kbd>alt</kbd><kbd>enter</kbd> to open it in your system's default program and close broot
-* hit <kbd>ctrl</kbd><kbd>→</kbd> (or <kbd>alt</kbd><kbd>→</kbd> [on macOS](../common-problems/#ctrl-arrows-or-alt-arrows)) to preview it (and then a second time to go inside the preview)
+* hit <kbd>ctrl</kbd><kbd>→</kbd> (or <kbd>alt</kbd><kbd>→</kbd> [on macOS](common-problems/#ctrl-arrows-or-alt-arrows)) to preview it (and then a second time to go inside the preview)
 * type a verb. For example `:e` opens the file in your preferred editor (which may be a terminal one)
 
 [blog: a broot content search workflow](https://dystroy.org/blog/broot-c-search/)
@@ -123,7 +123,7 @@ With [transformers](conf_file/#transformers), you can also preview PDF or Office
 
 Just find the file you want to edit with a few keystrokes, type `:e`, then <kbd>enter</kbd>.
 
-You can add verbs or configure the existing ones; see [documentation](conf_file/#verbs-shortcuts-and-keys).
+You can add verbs or configure the existing ones; see [documentation](conf_verbs).
 
 And you can add shortcuts, for example a <kbd>ctrl</kbd> sequence or a function key
 

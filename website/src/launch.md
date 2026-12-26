@@ -1,7 +1,7 @@
 
 # Launch Broot
 
-When the installation is [complete](../install/#installation-completion-the-br-shell-function), you may start broot with either
+When the installation is [complete](../install/#after-installation), you may start broot with either
 
 	broot
 
@@ -19,7 +19,7 @@ Broot renders on `stderr` and can be ran in a subshell, which means you can also
 
 	my_unix_command "$(broot some_dir)"
 
-and quit broot with `:pp` on the selected path. But most often you'll more conveniently simply add your command (and maybe a shortcut) to the [config file](../conf_file/#verbs-shortcuts-and-keys).
+and quit broot with `:pp` on the selected path. But most often you'll more conveniently simply add your command (and maybe a shortcut) to the [config file](../conf_verbs).
 
 
 # Launch Arguments
