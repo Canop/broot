@@ -15,6 +15,7 @@
 - a file with a git change but no changed line to show (pure rename, mode change, binary) is previewed by its content rather than by an empty diff
 - the branch name is displayed between parentheses instead of after a `᚜`
 - fix `:panel_right` typed on a modified file showing the text instead of the diff
+- man page: add missing options, fix wrong descriptions and missing apostrophes
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12

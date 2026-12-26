@@ -20,13 +20,12 @@ broot \- Tree view, file manager, configurable launcher
 .PP
 Flags and options can be classically passed on launch but also written in the configuration file. Each flag has a counter-flag so that you can cancel at command line a flag which has been set in the configuration file.
 .SH FLAGS
-FLAGS
 .TP
 \fB\-d\fR, \fB\-\-dates\fR
 Show the last modified date of files and directories
 .TP
 \fB\-D\fR, \fB\-\-no\-dates\fR
-Don\*(Aqt show the last modified date
+Don\(aqt show the last modified date
 .TP
 \fB\-f\fR, \fB\-\-only\-folders\fR
 Only show folders
@@ -37,14 +36,17 @@ Show folders and files alike
 \fB\-\-show\-root\-fs\fR
 Show filesystem info on top
 .TP
+\fB\-\-max\-depth\fR=\fIMAX_DEPTH\fR
+Only show trees up to a certain depth
+.TP
 \fB\-g\fR, \fB\-\-show\-git\-info\fR
-Show git statuses on files and stats on repo
+Show git statuses on files and stats on repo; repeat (\-gg) to only show files with a git status
 .TP
 \fB\-G\fR, \fB\-\-no\-show\-git\-info\fR
-Don\*(Aqt show git statuses on files and stats on repo
+Show less git information (undoes one \-g)
 .TP
 \fB\-\-git\-status\fR
-Only show files having an interesting git status, including hidden ones
+Only show files having an interesting git status, including hidden ones (same as \-gg)
 .TP
 \fB\-\-git\-base\fR=\fIREF\fR
 Compare to the commit where the current branch diverged from this branch, tag or commit (implies \-gg)
@@ -56,25 +58,25 @@ Print help information
 Show hidden files
 .TP
 \fB\-H\fR, \fB\-\-no\-hidden\fR
-Don\*(Aqt show hidden files
+Don\(aqt show hidden files
 .TP
 \fB\-i\fR, \fB\-\-git\-ignored\fR
 Show git ignored files
 .TP
 \fB\-I\fR, \fB\-\-no\-git\-ignored\fR
-Don\*(Aqt show git ignored files
+Don\(aqt show git ignored files
 .TP
 \fB\-p\fR, \fB\-\-permissions\fR
 Show permissions
 .TP
 \fB\-P\fR, \fB\-\-no\-permissions\fR
-Don\*(Aqt show permissions
+Don\(aqt show permissions
 .TP
 \fB\-s\fR, \fB\-\-sizes\fR
 Show the size of files and directories
 .TP
 \fB\-S\fR, \fB\-\-no\-sizes\fR
-Don\*(Aqt show sizes
+Don\(aqt show sizes
 .TP
 \fB\-\-sort\-by\-count\fR
 Sort by count (only show one level of the tree)
@@ -88,6 +90,12 @@ Sort by size (only show one level of the tree)
 \fB\-\-sort\-by\-type\fR
 Same as sort\-by\-type\-dirs\-first
 .TP
+\fB\-\-no\-tree\fR
+Do not show the tree, even if allowed by sorting mode
+.TP
+\fB\-\-tree\fR
+Show the tree, when allowed by sorting mode
+.TP
 \fB\-\-sort\-by\-type\-dirs\-first\fR
 Sort by type, directories first (only show one level of the tree)
 .TP
@@ -97,17 +105,23 @@ Sort by type, directories last (only show one level of the tree)
 \fB\-w\fR, \fB\-\-whale\-spotting\fR
 Sort by size, show ignored and hidden files
 .TP
+\fB\-W\fR, \fB\-\-no\-whale\-spotting\fR
+No sort, no show hidden, no show git ignored
+.TP
 \fB\-\-no\-sort\fR
-Don\*(Aqt sort
+Don\(aqt sort
 .TP
 \fB\-t\fR, \fB\-\-trim\-root\fR
-Trim the root too and don\*(Aqt show a scrollbar
+Trim the root too and don\(aqt show a scrollbar
 .TP
 \fB\-T\fR, \fB\-\-no\-trim\-root\fR
-Don\*(Aqt trim the root level, show a scrollbar
+Don\(aqt trim the root level, show a scrollbar
 .TP
 \fB\-\-outcmd\fR=\fIOUTCMD\fR
 Where to write the produced cmd (if any)
+.TP
+\fB\-\-verb\-output\fR=\fIVERB_OUTPUT\fR
+Optional path for verbs using :write_output
 .TP
 \fB\-c\fR, \fB\-\-cmd\fR=\fICMD\fR
 Semicolon separated commands to execute
@@ -123,13 +137,13 @@ Whether to have styles and colors (default is usually OK)
 Semicolon separated paths to specific config files
 .TP
 \fB\-\-height\fR=\fIHEIGHT\fR
-Height (if you don\*(Aqt want to fill the screen or for file export)
+Height (if you don\(aqt want to fill the screen or for file export)
 .TP
 \fB\-\-install\fR
 Install or reinstall the br shell function
 .TP
 \fB\-\-set\-install\-state\fR=\fISET_INSTALL_STATE\fR
-Where to write the produced cmd (if any)
+Manually set installation state
 .br
 
 .br
@@ -141,6 +155,9 @@ Print to stdout the br function for a given shell
 \fB\-\-listen\fR=\fILISTEN\fR
 A socket to listen to for commands
 .TP
+\fB\-\-listen\-auto\fR
+Create a random socket to listen to for commands
+.TP
 \fB\-\-get\-root\fR
 Ask for the current root of the remote broot
 .TP
@@ -150,9 +167,8 @@ Write default conf files in given directory
 \fB\-\-send\fR=\fISEND\fR
 A socket that broot sends commands to before quitting
 .TP
-\fB\-V\fR, \fB\-\-version\fR
+\fB\-\-version\fR
 Print version
-.TP
 .SH BUGS
 .PP
 .B broot
