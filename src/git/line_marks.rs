@@ -8,7 +8,6 @@ use {
         WorkTreeComparison,
     },
     crate::app::LineNumber,
-    rustc_hash::FxHashMap,
     std::path::Path,
 };
 
@@ -37,7 +36,8 @@ impl LineMark {
 /// The marks of the lines of a file changed since the base
 #[derive(Debug, Clone, Default)]
 pub struct LineMarks {
-    marks: FxHashMap<LineNumber, LineMark>,
+    /// marks indexed by line number minus 1, up to the last marked line
+    marks: Vec<Option<LineMark>>,
 }
 
 impl LineMarks {
@@ -55,7 +55,7 @@ impl LineMarks {
     }
     /// Compute the marks from hunks built without context
     pub fn from_hunks(hunks: &[Hunk]) -> Self {
-        let mut marks = FxHashMap::default();
+        let mut marks = Self::default();
         // count of added lines minus count of removed lines, in the previous hunks
         let mut offset: isize = 0;
         for hunk in hunks {
@@ -79,7 +79,7 @@ impl LineMarks {
                     } else {
                         (before, LineMark::DeletedBelow)
                     };
-                    marks.entry(number).or_insert(mark);
+                    marks.set(number, mark, false);
                 }
             } else {
                 for (i, &number) in added.iter().enumerate() {
@@ -88,18 +88,33 @@ impl LineMarks {
                     } else {
                         LineMark::Added
                     };
-                    marks.insert(number, mark);
+                    marks.set(number, mark, true);
                 }
             }
             offset += added.len() as isize - removed as isize;
         }
-        Self { marks }
+        marks
+    }
+    /// Set the mark of the line, unless it already has one and overwrite is false
+    fn set(
+        &mut self,
+        number: LineNumber,
+        mark: LineMark,
+        overwrite: bool,
+    ) {
+        if self.marks.len() < number {
+            self.marks.resize(number, None);
+        }
+        let slot = &mut self.marks[number - 1];
+        if overwrite || slot.is_none() {
+            *slot = Some(mark);
+        }
     }
     pub fn get(
         &self,
         number: LineNumber,
     ) -> Option<LineMark> {
-        self.marks.get(&number).copied()
+        self.marks.get(number.checked_sub(1)?).copied().flatten()
     }
 }
 
