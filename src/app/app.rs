@@ -201,6 +201,8 @@ impl App {
                             app_state,
                             &app_cmd_context,
                         )?;
+                    } else {
+                        self.panels.refresh_input_status(app_state, panel_skin, con);
                     }
                 } else {
                     self.quitting = true;
@@ -365,6 +367,8 @@ impl App {
                         .new_panel(state, purpose, direction, is_input_invocation, con)
                 {
                     error = Some(s);
+                } else {
+                    self.panels.refresh_input_status(app_state, panel_skin, con);
                 }
             }
             CmdResult::NewState { state, message } => {

@@ -47,7 +47,12 @@ impl Panel {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed).into();
         let mut input = PanelInput::new(areas.input.clone());
         input.set_content(&state.get_starting_input());
-        let status = state.no_verb_status(false, con, areas.status.width as usize);
+        let status = state.no_verb_status(&StatusContext {
+            con,
+            width: areas.status.width as usize,
+            has_previous_state: false,
+            can_open_preview_on_right: false,
+        });
         Self {
             id,
             states: vec![state],
@@ -93,11 +98,10 @@ impl Panel {
             },
         };
         let result = self.states[state_idx].on_command(w, app_state, &cc);
-        let has_previous_state = self.states.len() > 1;
         self.status = self.state().get_status(
             app_state,
             &cc,
-            has_previous_state,
+            self.has_previous_state(),
             self.areas.status.width as usize,
         );
         result
@@ -126,6 +130,10 @@ impl Panel {
         new_state: Box<dyn PanelState>,
     ) {
         self.states.push(new_state);
+    }
+    #[must_use]
+    pub fn has_previous_state(&self) -> bool {
+        self.states.len() > 1
     }
     #[must_use]
     pub fn mut_state(&mut self) -> &mut dyn PanelState {

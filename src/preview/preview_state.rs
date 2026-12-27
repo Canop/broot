@@ -501,16 +501,18 @@ impl PanelState for PreviewState {
 
     fn no_verb_status(
         &self,
-        has_previous_state: bool,
-        con: &AppContext,
-        width: usize, // available width
+        sc: &StatusContext,
     ) -> Status {
-        let mut ssb =
-            con.standard_status
-                .builder(PanelStateType::Preview, self.no_opt_selection(), width);
-        ssb.has_previous_state = has_previous_state;
+        let mut ssb = sc.con.standard_status.builder(
+            PanelStateType::Preview,
+            self.no_opt_selection(),
+            sc.width,
+        );
+        ssb.has_previous_state = sc.has_previous_state;
         ssb.is_filtered = self.filtered_preview.is_some();
         ssb.has_removed_pattern = self.removed_pattern.is_some();
+        ssb.preview_is_diff = self.vis_preview().get_mode() == Some(PreviewMode::Diff);
+        ssb.preview_from_diff = self.left_diff;
         ssb.status()
     }
 

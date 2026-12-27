@@ -33,7 +33,10 @@ pub use {
     panel_state::*,
     sel_info::*,
     selection::*,
-    standard_status::StandardStatus,
+    standard_status::{
+        StandardStatus,
+        StatusContext,
+    },
     state_type::PanelStateType,
     status::Status,
 };

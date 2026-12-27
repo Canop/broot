@@ -572,9 +572,9 @@ impl AppPanelsAndInputs {
         con: &AppContext,
     ) {
         let idx = self.active_panel_idx();
-        let has_previous_state = self.len() > 1;
         let input = &mut self.inputs[idx];
         let panel = &mut self.panels.panels[idx];
+        let has_previous_state = panel.has_previous_state();
         let cmd = Command::from_raw(input.get_content(), false);
         let areas = panel.areas.clone(); // FIXME avoid clone
         let purpose = panel.purpose;

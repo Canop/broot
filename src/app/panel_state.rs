@@ -1151,9 +1151,7 @@ pub trait PanelState {
     /// return the status which should be used when there's no verb edited
     fn no_verb_status(
         &self,
-        _has_previous_state: bool,
-        _con: &AppContext,
-        _width: usize, // available width
+        _sc: &StatusContext,
     ) -> Status {
         Status::from_message("Hit *esc* to get back, or a space to start a verb")
     }
@@ -1165,10 +1163,14 @@ pub trait PanelState {
         has_previous_state: bool,
         width: usize,
     ) -> Status {
+        let sc = StatusContext {
+            con: cc.app.con,
+            width,
+            has_previous_state,
+            can_open_preview_on_right: cc.can_open_preview_on_right(),
+        };
         match &cc.cmd {
-            Command::PatternEdit { .. } => {
-                self.no_verb_status(has_previous_state, cc.app.con, width)
-            }
+            Command::PatternEdit { .. } => self.no_verb_status(&sc),
             Command::VerbEdit(invocation)
             | Command::VerbTrigger {
                 input_invocation: Some(invocation),
@@ -1216,7 +1218,7 @@ pub trait PanelState {
                     }
                 }
             }
-            _ => self.no_verb_status(has_previous_state, cc.app.con, width),
+            _ => self.no_verb_status(&sc),
         }
     }
 

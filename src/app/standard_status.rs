@@ -1,8 +1,11 @@
 use {
     super::*,
-    crate::verb::{
-        Internal,
-        VerbStore,
+    crate::{
+        git::FileGitStatus,
+        verb::{
+            Internal,
+            VerbStore,
+        },
     },
 };
 
@@ -14,11 +17,16 @@ pub struct StandardStatus {
     tree_file_open_stay: Option<String>,
     tree_file_open_stay_long: Option<String>,
     tree_file_open_leave: Option<String>,
+    tree_file_preview_matches: Option<String>,
+    tree_file_preview_diff: Option<String>,
     tree_unfiltered: String,
     tree_filtered: String,
     preview_unfiltered: String, // ctrl-left to close, or a pattern to filter
     preview_filtered: Option<String>,
     preview_restorable_filter: Option<String>,
+    preview_view_file: Option<String>,
+    preview_reveal_diff: Option<String>,
+    preview_back_to_diff: Option<String>,
     not_first_state: String, // "esc to go back"
     help: String,
     git_status: Option<String>,
@@ -44,6 +52,12 @@ impl StandardStatus {
         let tree_file_open_leave = verb_store
             .key_desc_of_internal_stype(Internal::open_leave, SelectionType::File)
             .map(|k| format!("*{k}* to open and quit"));
+        let tree_file_preview_matches = verb_store
+            .key_desc_of_internal(Internal::panel_right)
+            .map(|k| format!("*{k}* to preview the matches"));
+        let tree_file_preview_diff = verb_store
+            .key_desc_of_internal(Internal::panel_right)
+            .map(|k| format!("*{k}* to preview the diff"));
         //let tree_file_enter = None; // TODO (for when enter is customized)
         let tree_unfiltered = "a few letters to search".to_string();
         let tree_filtered = "*esc* to clear the filter".to_string();
@@ -54,6 +68,15 @@ impl StandardStatus {
         let preview_restorable_filter = verb_store
             .key_desc_of_internal(Internal::panel_left_no_open)
             .map(|k| format!("*{k}* to restore the filter"));
+        let preview_view_file = verb_store
+            .key_desc_of_internal(Internal::panel_right)
+            .map(|k| format!("*{k}* to view the file"));
+        let preview_reveal_diff = verb_store
+            .key_desc_of_internal(Internal::panel_right)
+            .map(|k| format!("*{k}* to reveal the whole diff"));
+        let preview_back_to_diff = verb_store
+            .key_desc_of_internal(Internal::panel_left_no_open)
+            .map(|k| format!("*{k}* to go back to the diff"));
         let not_first_state = "*esc* to go back".to_string();
         let help = "*?* for help".to_string();
         let git_status = verb_store
@@ -74,12 +97,17 @@ impl StandardStatus {
             tree_file_open_stay,
             tree_file_open_stay_long,
             tree_file_open_leave,
+            tree_file_preview_matches,
+            tree_file_preview_diff,
             //tree_file_enter,
             tree_unfiltered,
             tree_filtered,
             preview_unfiltered,
             preview_filtered,
             preview_restorable_filter,
+            preview_view_file,
+            preview_reveal_diff,
+            preview_back_to_diff,
             not_first_state,
             help,
             git_status,
@@ -154,6 +182,14 @@ impl<'b> StatusParts<'b> {
     }
 }
 
+/// What a panel state needs to build its status when no verb is edited
+pub struct StatusContext<'c> {
+    pub con: &'c AppContext,
+    pub width: usize, // available width
+    pub has_previous_state: bool,
+    pub can_open_preview_on_right: bool,
+}
+
 pub struct StandardStatusBuilder<'s> {
     ss: &'s StandardStatus,
     state_type: PanelStateType,
@@ -161,6 +197,10 @@ pub struct StandardStatusBuilder<'s> {
     pub has_previous_state: bool,
     pub is_filtered: bool,
     pub has_removed_pattern: bool,
+    pub preview_is_diff: bool,   // the active panel is a preview showing a diff
+    pub preview_from_diff: bool, // the active panel is a preview opened from a diff
+    pub can_open_preview_on_right: bool, // tree: panel_right would open a preview
+    pub has_content_search: bool,        // tree: the pattern has a content part
     pub on_tree_root: bool, // should this be part of the Selection struct ?
     pub in_git_repo: bool,  // root in a git repo, git status filter not active
     pub width: usize,       // available width
@@ -179,6 +219,10 @@ impl<'s> StandardStatusBuilder<'s> {
             has_previous_state: true,
             is_filtered: false,
             has_removed_pattern: false,
+            preview_is_diff: false,
+            preview_from_diff: false,
+            can_open_preview_on_right: false,
+            has_content_search: false,
             on_tree_root: false,
             in_git_repo: false,
             width,
@@ -201,12 +245,18 @@ impl<'s> StandardStatusBuilder<'s> {
                     parts.add(&ss.tree_dir_focus);
                     parts.addo(ss.tree_dir_cd.as_deref());
                 } else if self.selection.stype == SelectionType::File {
-                    // maybe add "ctrl-right to preview" ? Or just sometimes ?
-                    //  (need check no preview)
                     if self.width > 105 {
                         parts.addo(ss.tree_file_open_stay_long.as_deref());
                     } else {
                         parts.addo(ss.tree_file_open_stay.as_deref());
+                    }
+                    if self.can_open_preview_on_right {
+                        // same choice as the automatic mode of the preview
+                        if self.has_content_search {
+                            parts.addo(ss.tree_file_preview_matches.as_deref());
+                        } else if self.selection.git_status.is_some_and(FileGitStatus::has_diff) {
+                            parts.addo(ss.tree_file_preview_diff.as_deref());
+                        }
                     }
                     parts.addo(ss.tree_file_open_leave.as_deref());
                 }
@@ -229,10 +279,19 @@ impl<'s> StandardStatusBuilder<'s> {
             }
             PanelStateType::Preview => {
                 if self.is_filtered {
-                    parts.addo(ss.preview_filtered.as_deref());
+                    if self.preview_is_diff {
+                        parts.addo(ss.preview_reveal_diff.as_deref());
+                    } else {
+                        parts.addo(ss.preview_filtered.as_deref());
+                    }
                 } else if self.has_removed_pattern {
                     parts.addo(ss.preview_restorable_filter.as_deref());
                 } else {
+                    if self.preview_from_diff {
+                        parts.addo(ss.preview_back_to_diff.as_deref());
+                    } else if self.preview_is_diff {
+                        parts.addo(ss.preview_view_file.as_deref());
+                    }
                     parts.add(&ss.preview_unfiltered);
                 }
                 parts.add(&ss.no_verb);

@@ -474,20 +474,18 @@ impl PanelState for BrowserState {
             Internal::panel_right => {
                 let areas = &cc.panel.areas;
                 let selected_path = &self.displayed_tree().selected_line().path;
-                if areas.is_last() && areas.nb_pos < con.max_panels_count {
+                if selected_path.is_file() && cc.can_open_preview_on_right() {
+                    self.open_preview(None, false, cc)
+                } else if areas.is_last() && areas.nb_pos < con.max_panels_count {
                     // we ask for the creation of a panel to the right
-                    if selected_path.is_file() && cc.app.preview_panel.is_none() {
-                        self.open_preview(None, false, cc)
-                    } else {
-                        internal_focus::new_panel_on_path(
-                            selected_path.clone(),
-                            screen,
-                            self.displayed_tree().options.clone(),
-                            PanelPurpose::None,
-                            con,
-                            HDir::Right,
-                        )
-                    }
+                    internal_focus::new_panel_on_path(
+                        selected_path.clone(),
+                        screen,
+                        self.displayed_tree().options.clone(),
+                        PanelPurpose::None,
+                        con,
+                        HDir::Right,
+                    )
                 } else {
                     // we ask the app to handle other cases :
                     // focus the panel to the right or close the leftest one
@@ -736,10 +734,9 @@ impl PanelState for BrowserState {
 
     fn no_verb_status(
         &self,
-        has_previous_state: bool,
-        con: &AppContext,
-        width: usize,
+        sc: &StatusContext,
     ) -> Status {
+        let con = sc.con;
         let tree = self.displayed_tree();
         if tree.is_empty() {
             let report = &tree.build_report;
@@ -761,9 +758,11 @@ impl PanelState for BrowserState {
         let mut ssb = con.standard_status.builder(
             PanelStateType::Tree,
             tree.selected_line().as_selection(),
-            width,
+            sc.width,
         );
-        ssb.has_previous_state = has_previous_state;
+        ssb.has_previous_state = sc.has_previous_state;
+        ssb.can_open_preview_on_right = sc.can_open_preview_on_right;
+        ssb.has_content_search = tree.options.pattern.tree_to_file_content().is_some();
         ssb.is_filtered = self.filtered_tree.is_some();
         ssb.has_removed_pattern = false;
         ssb.on_tree_root = tree.selection == 0;
