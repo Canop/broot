@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn diff_renamed_file() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = dir.path().to_path_buf();
         let repo = gix::init(&root).unwrap();
         // the local configuration prevails over the one of the user
         fs::write(repo.git_dir().join("config"), "[diff]\n\trenames = true\n").unwrap();
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn undone_change_has_no_status() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = dir.path().to_path_buf();
         let repo = gix::init(&root).unwrap();
         let fork = [("changed", "1\n"), ("undone", "1\n")];
         let fork_id = commit(&repo, "main", None, &fork);
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn compare_to_diverged_branch() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = dir.path().to_path_buf();
         let repo = gix::init(&root).unwrap();
         let fork = [("a", "1\n"), ("b", "1\n"), ("same", "1\n")];
         let fork_id = commit(&repo, "main", None, &fork);

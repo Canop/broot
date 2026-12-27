@@ -378,15 +378,12 @@ fn are_true_colors_available() -> bool {
 fn initial_root_file(cli_args: &Args) -> Result<(PathBuf, Option<PathBuf>), ProgramError> {
     let mut file = None;
     let mut root = match cli_args.root.as_ref() {
-        Some(path) => canonicalize_root(path)?,
+        Some(path) if !path.exists() => {
+            return Err(TreeBuildError::FileNotFound { path: path.clone() }.into());
+        }
+        Some(path) => resolve_root(path)?,
         None => std::env::current_dir()?,
     };
-    if !root.exists() {
-        return Err(TreeBuildError::FileNotFound {
-            path: root.clone(),
-        }
-        .into());
-    }
     if !root.is_dir() {
         // we try to open the parent directory if the passed file isn't one
         if let Some(parent) = root.parent() {
@@ -404,18 +401,17 @@ fn initial_root_file(cli_args: &Args) -> Result<(PathBuf, Option<PathBuf>), Prog
     Ok((root, file))
 }
 
+/// Return the absolute path of the root, without `..` and with links resolved
 #[cfg(not(windows))]
-fn canonicalize_root(root: &Path) -> io::Result<PathBuf> {
+fn resolve_root(root: &Path) -> io::Result<PathBuf> {
     root.canonicalize()
 }
 
+/// Return the absolute path of the root, without `..`. Links are kept because
+/// resolving them gives `\\?\` paths, which most programs don't understand
 #[cfg(windows)]
-fn canonicalize_root(root: &Path) -> io::Result<PathBuf> {
-    Ok(if root.is_relative() {
-        std::env::current_dir()?.join(root)
-    } else {
-        root.to_path_buf()
-    })
+fn resolve_root(root: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(root)
 }
 
 /// Build a server name according to the launch arguments

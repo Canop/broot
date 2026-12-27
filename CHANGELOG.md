@@ -16,6 +16,7 @@
 - the branch name is displayed between parentheses instead of after a `᚜`
 - fix `:panel_right` typed on a modified file showing the text instead of the diff
 - man page: add missing options, fix wrong descriptions and missing apostrophes
+- on Windows, fix git statuses missing when broot is launched on a path containing `..`
 
 <a name="v1.63.0"></a>
 ### v1.63.0 - 2026-12-12
