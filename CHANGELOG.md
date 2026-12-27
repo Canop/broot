@@ -2,7 +2,7 @@
 - the preview follows the content search of the tree - Fix #1056
 - the diff preview opens with the first change selected
 - the diff preview can be searched
-- the text preview of a file with git changes shows them in its gutter
+- the text preview of a file with git changes shows them in its gutter, and tab jumps from change to change
 - GitHub releases come with one archive per platform and a `sha256sums` file
 - linux gnu binaries now only require glibc 2.28
 - closing the preview, or refreshing, no longer scrolls the tree - Fix #1236

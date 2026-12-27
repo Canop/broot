@@ -459,11 +459,41 @@ impl TextView {
         });
     }
 
-    pub fn previous_match(&mut self) {
+    fn is_line_match(
+        &self,
+        idx: usize,
+    ) -> bool {
+        self.lines[idx].is_match()
+    }
+    /// Return whether the line has a git mark
+    fn is_line_marked(
+        &self,
+        idx: usize,
+    ) -> bool {
+        let number = self.lines.get(idx).and_then(DisplayLine::line_number);
+        self.git_marks
+            .as_ref()
+            .zip(number)
+            .is_some_and(|(marks, number)| marks.get(number).is_some())
+    }
+    /// Return whether the line is the first one of a block of marked lines
+    fn is_line_change_start(
+        &self,
+        idx: usize,
+    ) -> bool {
+        self.is_line_marked(idx) && (idx == 0 || !self.is_line_marked(idx - 1))
+    }
+    /// Select the next (or previous) line verifying the predicate, cycling
+    fn select_next(
+        &mut self,
+        forward: bool,
+        pred: impl Fn(&Self, usize) -> bool,
+    ) {
+        let n = self.lines.len();
         let s = self.viewport.selection().unwrap_or(0);
-        for d in 1..self.lines.len() {
-            let idx = (self.lines.len() + s - d) % self.lines.len();
-            if self.lines[idx].is_match() {
+        for d in 1..n {
+            let idx = if forward { (s + d) % n } else { (n + s - d) % n };
+            if pred(self, idx) {
                 let rows = TextRows {
                     lines: &self.lines,
                     mmap: self.mmap.as_ref(),
@@ -473,18 +503,22 @@ impl TextView {
             }
         }
     }
+    /// Select the previous match when there's a pattern, else the first
+    /// line of the previous block of git changes
+    pub fn previous_match(&mut self) {
+        if self.pattern.is_some() {
+            self.select_next(false, Self::is_line_match);
+        } else {
+            self.select_next(false, Self::is_line_change_start);
+        }
+    }
+    /// Select the next match when there's a pattern, else the first
+    /// line of the next block of git changes
     pub fn next_match(&mut self) {
-        let s = self.viewport.selection().unwrap_or(0);
-        for d in 1..self.lines.len() {
-            let idx = (s + d) % self.lines.len();
-            if self.lines[idx].is_match() {
-                let rows = TextRows {
-                    lines: &self.lines,
-                    mmap: self.mmap.as_ref(),
-                };
-                self.viewport.select(idx, &rows);
-                return;
-            }
+        if self.pattern.is_some() {
+            self.select_next(true, Self::is_line_match);
+        } else {
+            self.select_next(true, Self::is_line_change_start);
         }
     }
 

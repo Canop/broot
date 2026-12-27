@@ -65,7 +65,7 @@ When there's no changed line to show (file only renamed, mode change, binary fil
 
 The `:preview_diff` verb shows this diff for any file, and `:preview_text` shows the plain content instead.
 
-The text preview of such a file marks the changes in its gutter: `+` for an added line, `~` for a modified one, `_` when lines were removed after this one, and `‾` when lines were removed at the start of the file.
+The text preview of such a file marks the changes in its gutter: `+` for an added line, `~` for a modified one, `_` when lines were removed after this one, and `‾` when lines were removed at the start of the file. <kbd>tab</kbd> and <kbd>shift</kbd><kbd>tab</kbd> jump from change to change.
 
 When the preview is opened with a content search (for example `c/test` in the tree, then <kbd>alt</kbd><kbd>→</kbd>), the matching lines are shown instead of the diff.
 
