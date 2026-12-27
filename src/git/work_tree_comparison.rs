@@ -117,6 +117,8 @@ impl WorkTreeComparison {
             .into_iter(self.pathspecs(root))
             .map_err(Box::new)?;
         let mut statuses: FxHashMap<PathBuf, FileGitStatus> = FxHashMap::default();
+        // files whose unstaged changes may undo the committed or staged ones
+        let mut maybe_undone = Vec::new();
         let mut error_count = 0;
         let mut first_error = None;
         for item in items {
@@ -152,13 +154,54 @@ impl WorkTreeComparison {
                     if is_better {
                         e.insert(status);
                     }
+                    if !self.base_is_head && *e.get() == FileGitStatus::Modified {
+                        maybe_undone.push(item.location().to_owned());
+                    }
                 }
             }
         }
         if let Some(e) = first_error {
             warn!("{error_count} git status items skipped in {root:?}, first error: {e}");
         }
+        if !maybe_undone.is_empty() {
+            match self.identical_to_base(maybe_undone) {
+                Ok(paths) => {
+                    for path in paths {
+                        statuses.remove(&path);
+                    }
+                }
+                Err(e) => warn!("can't look for undone changes: {e}"),
+            }
+        }
         Ok(statuses)
+    }
+
+    /// Return the absolute paths of the files which are the same in the
+    /// worktree as in the base tree, among the given relative paths
+    fn identical_to_base(
+        &self,
+        rela_paths: Vec<BString>,
+    ) -> Result<Vec<PathBuf>, GitError> {
+        // the files are hashed by building objects, which must not be written on disk
+        let repo = self.repo.clone().with_object_memory();
+        let (mut pipeline, index) = repo.filter_pipeline(None).map_err(Box::new)?;
+        let base_tree = self.repo.find_tree(self.base_tree_id)?;
+        let mut identical = Vec::new();
+        for rela_path in rela_paths {
+            let path = gix::path::from_bstring(rela_path.clone());
+            let Some(entry) = base_tree.lookup_entry_by_path(&path)? else {
+                continue;
+            };
+            let object = pipeline
+                .worktree_file_to_object(rela_path.as_ref(), &index)
+                .map_err(Box::new)?;
+            if object.is_some_and(|(id, kind, _)| {
+                id == entry.object_id() && kind == entry.mode().kind()
+            }) {
+                identical.push(self.workdir.join(path));
+            }
+        }
+        Ok(identical)
     }
 
     /// Count the lines inserted and deleted in the tracked files

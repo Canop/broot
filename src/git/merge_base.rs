@@ -157,6 +157,29 @@ mod tests {
     }
 
     #[test]
+    fn undone_change_has_no_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let repo = gix::init(&root).unwrap();
+        let fork = [("changed", "1\n"), ("undone", "1\n")];
+        let fork_id = commit(&repo, "main", None, &fork);
+        let dev = [("changed", "2\n"), ("undone", "1\n2\n")];
+        let dev_id = commit(&repo, "dev", Some(fork_id), &dev);
+        checkout_dev(&repo, dev_id, &[("changed", "3\n"), ("undone", "1\n")]);
+
+        let merge_base = MergeBase::resolve_at(&root, "main").unwrap().unwrap();
+        let base = ComparisonBase::MergeBase(merge_base);
+        let status = |base: &ComparisonBase, name: &str| {
+            let comparison = WorkTreeComparison::at(&root, base).unwrap();
+            let statuses = comparison.file_statuses(&root).unwrap();
+            statuses.get(&root.join(name)).copied()
+        };
+        assert_eq!(status(&base, "changed"), Some(FileGitStatus::Modified));
+        assert_eq!(status(&base, "undone"), None);
+        assert_eq!(status(&ComparisonBase::Head, "undone"), Some(FileGitStatus::Modified));
+    }
+
+    #[test]
     fn compare_to_diverged_branch() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();

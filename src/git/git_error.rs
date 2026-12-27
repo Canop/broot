@@ -44,6 +44,10 @@ pub enum GitError {
     #[error(transparent)]
     FindTreeEntry(#[from] gix::object::find::existing::Error),
     #[error(transparent)]
+    FilterPipeline(#[from] Box<gix::repository::filter::pipeline::Error>),
+    #[error(transparent)]
+    HashFile(#[from] Box<gix::filter::pipeline::worktree_file_to_object::Error>),
+    #[error(transparent)]
     DiffCache(#[from] Box<gix::repository::diff_resource_cache::Error>),
     #[error(transparent)]
     DiffResource(#[from] Box<set_resource::Error>),
