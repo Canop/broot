@@ -1,4 +1,5 @@
-### next
+<a name="v1.64.0"></a>
+### v1.64.0 - 2026-12-31
 - the preview follows the content search of the tree - Fix #1056
 - the diff preview opens with the first change selected
 - the diff preview can be searched
